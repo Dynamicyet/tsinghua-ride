@@ -1,0 +1,310 @@
+"""data/campus.json → assets/world.json(建筑/路/地标参数) + assets/world.bin(地面网格、树、碰撞) + data/cache/hf.npz(供光照烘焙)
+所有坐标 x=东 y=北（米）；三维里 (x, 高, -y)。"""
+import json,math,re,random,struct,zlib,numpy as np
+from collections import defaultdict
+import mapbox_earcut as earcut
+from shapely.geometry import Polygon,LineString,Point,MultiPolygon,box
+from shapely.ops import unary_union
+from shapely.strtree import STRtree
+from shapely import affinity,prepare,contains_xy
+from PIL import Image,ImageDraw
+D=json.load(open('data/campus.json'));rnd=random.Random(7)
+P=lambda q:Polygon(q['outer'],q['holes']).buffer(0)
+polys=lambda g:[q for q in getattr(g,'geoms',[g]) if q.geom_type=='Polygon' and q.area>.4]
+U=unary_union
+CAMPUS=P(D['boundary'][0])
+# ---------- 建筑 ----------
+CUSTOM={'大礼堂','清华学堂','科学馆','同方部','工字厅','古月堂','中央主楼','新清华学堂','清华大学艺术博物馆','清华天文台','综合体育馆'}
+OLD='第一教学楼 第二教学楼 新水利馆 旧水利馆 旧土木馆 机械工程馆 生物学馆 化学馆 西体育馆 明斋 善斋 平斋 新斋 静斋 强斋 文西楼 文南楼 文北楼 第三教学楼 第四教学楼 第五教学楼 老馆 动振小楼 西阶梯教室 泥沙实验室 电机馆 航空馆 工物馆 焊接馆 汽车研究所 档案馆 十四宿舍 十五宿舍 十六宿舍 十七宿舍 十八宿舍 19宿舍 20宿舍 21宿舍 22宿舍 23宿舍 本科招生 研究生招生 机北楼 旧经管'.split()
+MOD_RED='逸夫馆 李文正馆 第六教学楼 蒙民伟 人文 校史馆 生命科学馆 理科楼 熊知行 何善衡 土木馆 环境 建筑馆 熙春园 荷园 听涛园 丁香园 观畴园 清芬园 桃李园 紫荆园 闻馨园 芝兰园 玉树园 服务楼 C楼 郑裕彤'.split()
+GLASS='刘卿楼 英士楼 伟清楼 李兆基 新土木馆 双清 环境节能 生物医学馆 医学科学楼 北体育馆 游泳馆 经济管理学院 法律图书馆 编教 百川 电子工程馆 吕大龙'.split()
+FH={0:3.9,1:3.3,2:3.9,3:4.0,4:4.0,5:3.2,6:2.9}
+def hsh(s):return zlib.crc32(s.encode())
+def style(b,g):
+    n=b['name'];a=g.area;c=g.centroid
+    if re.search(r'紫荆学生公寓|双清公寓|红杉',n) or (b['kind']=='dormitory' and '宿舍' not in n):return 5
+    if any(k in n for k in OLD):return 0
+    if any(k in n for k in GLASS):return 4
+    if any(k in n for k in MOD_RED):return 2
+    if re.search(r'^(南|西|东|中|高)\d+楼|^西(南|北)\d+|\d公寓',n) or b['kind'] in('residential','apartments','house'):return 6 if a>230 else 1
+    if b['kind'] in('bungalow','hut','guardhouse','toilets') or a<230:return 1
+    if c.x>330 and c.y<60:return 3
+    if c.x>560:return [2,3,4,0][hsh(b['id'])%4]
+    return [0,2,2,0,3][hsh(b['id'])%5]
+def rects(g):
+    """近似直角的多边形 → 旋转角 + 覆盖它的极大矩形（重叠的四坡顶取并集就是 L/U 形屋顶）"""
+    m=g.minimum_rotated_rectangle.exterior.coords;e=max(((m[i],m[i+1]) for i in range(4)),key=lambda s:math.dist(*s))
+    an=math.degrees(math.atan2(e[1][1]-e[0][1],e[1][0]-e[0][0]));r=affinity.rotate(g.simplify(.6),-an,origin=(0,0))
+    def uniq(v):
+        o=[]
+        for q in sorted(v):
+            if not o or q-o[-1]>1.2:o.append(q)
+        return o
+    xs=uniq([p[0] for p in r.exterior.coords]+[p[0] for h in r.interiors for p in h.coords]);ys=uniq([p[1] for p in r.exterior.coords]+[p[1] for h in r.interiors for p in h.coords])
+    nx,ny=len(xs)-1,len(ys)-1
+    if nx<1 or ny<1 or nx*ny>900:return None
+    C=np.zeros((nx,ny),bool)
+    for i in range(nx):
+        for j in range(ny):
+            q=box(xs[i],ys[j],xs[i+1],ys[j+1]);C[i,j]=r.intersection(q).area>.6*q.area
+    S=C.cumsum(0).cumsum(1);S=np.pad(S,((1,0),(1,0)));cand=[]
+    for i in range(nx):
+        for k in range(i+1,nx+1):
+            for j in range(ny):
+                for l in range(j+1,ny+1):
+                    if S[k,l]-S[i,l]-S[k,j]+S[i,j]==(k-i)*(l-j):cand.append(((xs[k]-xs[i])*(ys[l]-ys[j]),i,k,j,l))
+    cand.sort(reverse=True);cov=np.zeros_like(C);out=[]
+    for A,i,k,j,l in cand:
+        n=C[i:k,j:l]&~cov[i:k,j:l]
+        if n.sum()==0 or min(xs[k]-xs[i],ys[l]-ys[j])<3:continue
+        new=sum((xs[u+1]-xs[u])*(ys[v+1]-ys[v]) for u in range(i,k) for v in range(j,l) if not cov[u,v])
+        if new<.12*A:continue
+        cov[i:k,j:l]=True;out.append([round(v,2) for v in(xs[i],ys[j],xs[k],ys[l])])
+        if len(out)>14:break
+    ok=U([box(*o) for o in out]) if out else Polygon()
+    if not out or ok.symmetric_difference(r).area>.14*r.area:return None
+    return {'a':round(math.radians(an),5),'r':out}
+B=[];BP=[]
+for b in D['buildings']:
+    g=P(b);g=g.simplify(.25)
+    if g.geom_type!='Polygon' or g.area<6:continue
+    if b['kind'] in('roof',) and g.area<400:continue
+    n=b['name'];s=style(b,g);h=b['h'];fh=FH[s]
+    if b['hsrc']=='estimated' and s==5 and g.area>500:h=6*fh+.8
+    if n in('第二教学楼','文西楼（新闻与传播学院）','文南楼','文北楼'):h=3*3.9+.8
+    if '同方部'==n:h=6
+    fl=max(1,round((h-.8)/fh))
+    sl=s in(0,1) or (s==5) or (s==6 and hsh(b['id'])%3>0)
+    if re.search('体育|游泳|餐厅|食堂',n) and s!=0:sl=False
+    rr=rects(g) if sl else None
+    o={'id':b['id'],'n':n,'s':s,'h':round(fl*fh+(.9 if rr is None else .35),2),'fl':fl,'fh':fh,'o':[[round(x,2),round(y,2)] for x,y in Polygon(g.exterior).exterior.coords[:-1]],'i':[[[round(x,2),round(y,2)] for x,y in r.coords[:-1]] for r in g.interiors],'seed':hsh(b['id'])%1000}
+    if Polygon(o['o']).exterior.is_ccw is False:o['o'].reverse()
+    for r in o['i']:
+        if Polygon(r).exterior.is_ccw:r.reverse()
+    if rr:o['roof']=rr
+    if n in CUSTOM:o['custom']=1
+    B.append(o);BP.append(g)
+BU=U(BP);print('建筑',len(B),'坡顶',sum('roof' in b for b in B),'风格',{s:sum(b['s']==s for b in B) for s in range(7)})
+# 工字厅院落：与工字厅同一片的无名小房子都按中式做
+for b,g in zip(B,BP):
+    c=g.centroid
+    if -215<c.x<-70 and 145<c.y<252 and not b['n'] or b['n'] in('工字厅','古月堂'):b['cn']=1
+# ---------- 道路 ----------
+SIDE={'primary','secondary','tertiary','unclassified','residential','living_street'}
+ASPH=SIDE|{'service'}
+roads=[r for r in D['roads']]
+def buf(rs,ex=0):return U([LineString(r['pts']).buffer(r['w']/2+ex,cap_style=2 if r['bridge'] else 1,join_style=1,quad_segs=4) for r in rs]) if rs else Polygon()
+A=[r for r in roads if r['cls'] in ASPH];F=[r for r in roads if r['cls'] not in ASPH and r['cls']!='steps']
+water0=U([P(q) for q in D['water']]+[LineString(l['pts']).buffer(2.2 if l['kind']=='river' else 1.3) for l in D['waterlines']]).buffer(.6).buffer(-.6)
+asph=buf(A).buffer(3.2).buffer(-3.2).difference(BU.buffer(.3))
+foot=buf(F,.35).difference(BU.buffer(.3))
+walk=buf([r for r in A if r['cls'] in SIDE],2.3).difference(BU.buffer(.3))
+# 二校门前后：柱间通道用铺装，不压沥青
+GATE=box(-14,-5.5,14,7);asph=asph.difference(GATE);foot=foot.union(GATE)
+bridge=U([asph,foot,walk.intersection(asph.buffer(2.4))]).intersection(water0)
+water=water0.difference(bridge.buffer(.2)).difference(BU).intersection(CAMPUS.buffer(15))
+def cat(names):return U([P(q) for q in names]) if names else Polygon()
+lawn=P(next(q for q in D['green'] if q['name']=='大草坪'))
+park=cat([q for q in D['paved'] if q['kind']=='parking']).difference(BU);plaza=cat([q for q in D['paved'] if q['kind']!='parking']).difference(BU)
+track=cat([q for q in D['sport'] if q['kind'] in('athletics','running','track')]);pitch=cat([q for q in D['sport'] if q['kind'] in('soccer','football','multi','rugby')])
+court=cat([q for q in D['sport']]).difference(U([track,pitch]))
+# 大礼堂门前与草坪南端铺地
+plaza=U([plaza,box(-24,262,28,283),box(-22,105,46,118.5)]).difference(U([asph,BU]))
+apron=U([g.buffer(1.8 if b['s']!=6 else 1.2,join_style=2) for b,g in zip(B,BP)])
+total=CAMPUS.buffer(14);left=total.difference(water)
+layers={}
+def take(name,g):
+    global left
+    q=left.intersection(g).buffer(-.02).buffer(.02);layers[name]=q;left=left.difference(g)
+left=left.difference(BU.buffer(-.4))
+for n,g in(('asphalt',asph.union(bridge)),('plaza',plaza),('foot',foot),('walk',walk),('parking',park),('pitch',pitch),('track',track),('court',court.buffer(1.5)),('lawn',lawn),('apron',apron)):take(n,g)
+layers['grass']=left
+print({k:round(v.area) for k,v in layers.items()},'水面',round(water.area))
+MATID={'asphalt':0,'plaza':1,'foot':2,'walk':3,'parking':4,'pitch':5,'track':6,'court':7,'lawn':8,'apron':9,'grass':10}
+verts=[];idx=[];mats=[]
+def tri(g,m,maxseg=None):
+    for q in polys(g):
+        q=q.simplify(.04)
+        if q.area<.3 or q.geom_type!='Polygon':continue
+        rs=[list(q.exterior.coords[:-1])]+[list(r.coords[:-1]) for r in q.interiors if Polygon(r).area>.2]
+        v=np.array([p for r in rs for p in r],np.float64);e=np.cumsum([len(r) for r in rs]).astype(np.uint32)
+        t=earcut.triangulate_float64(v,e).reshape(-1,3);b0=sum(len(x) for x in verts)
+        # 保证朝上（x东 y北 逆时针）
+        a,b_,c=v[t[:,0]],v[t[:,1]],v[t[:,2]];cr=(b_[:,0]-a[:,0])*(c[:,1]-a[:,1])-(b_[:,1]-a[:,1])*(c[:,0]-a[:,0]);t[cr<0]=t[cr<0][:,::-1]
+        verts.append(v);mats.append(np.full(len(v),m,np.uint8));idx.append(t+b0)
+# 分成 256 m 的块，便于剔除
+tiles=[]
+bx=total.bounds;S0=256
+for n,g in layers.items():prepare(g)
+for ix in range(int(bx[0]//S0),int(bx[2]//S0)+1):
+    for iy in range(int(bx[1]//S0),int(bx[3]//S0)+1):
+        cell=box(ix*S0,iy*S0,(ix+1)*S0,(iy+1)*S0);i0=sum(len(x) for x in idx)
+        for n,g in layers.items():tri(g.intersection(cell),MATID[n])
+        i1=sum(len(x) for x in idx)
+        if i1>i0:tiles.append([ix*S0,iy*S0,i0*3,(i1-i0)*3])
+GV=np.concatenate(verts).astype(np.float32);GM=np.concatenate(mats);GI=np.concatenate(idx).astype(np.uint32)
+i0=len(verts);wv0=len(verts);tw=len(idx)
+verts,idx,mats=[],[],[];tri(water,0);WV=np.concatenate(verts).astype(np.float32);WI=np.concatenate(idx).astype(np.uint32)
+print('地面三角形',len(GI),'水面',len(WI),'块',len(tiles))
+def rings(g,mn=1):return [list(r.coords) for q in polys(g) for r in [q.exterior,*q.interiors] if r.length>mn]
+kerb=[LineString(r) for r in rings(layers['asphalt'],3)]
+no=U([layers['parking'].buffer(.15),water.buffer(.3),GATE.buffer(.2),bridge.buffer(1)]);kl=[]
+for k in kerb:
+    d=k.difference(no);kl+=[[p for p in q.simplify(.05).coords] for q in getattr(d,'geoms',[d]) if q.geom_type=='LineString' and q.length>1]
+bank=[[p for p in LineString(r).simplify(.08).coords] for r in rings(water,4)]
+# 桥栏杆：桥面边缘落在水面里的部分
+rail=[]
+for q in polys(bridge.buffer(.1)):
+    if q.area<14:continue
+    e=q.exterior.intersection(water0.buffer(-.5));rail+=[[p for p in s.simplify(.1).coords] for s in getattr(e,'geoms',[e]) if s.geom_type=='LineString' and s.length>2 and s.distance(water)<.6 and asph.union(foot).buffer(.4).contains(s) ]
+from shapely.ops import linemerge
+rail=[]
+for r in A+F:
+    if not r['bridge'] and not LineString(r['pts']).intersects(water0):continue
+    L=LineString(r['pts'])
+    for sd in(-1,1):
+        try:o=L.parallel_offset(r['w']/2+(.05 if r['cls'] in ASPH else .4),'left' if sd>0 else 'right')
+        except Exception:continue
+        e=o.intersection(water0.buffer(.8))
+        rail+=[[p for p in s.simplify(.1).coords] for s in getattr(e,'geoms',[e]) if s.geom_type=='LineString' and s.length>2.5 and not asph.buffer(-.4).intersects(s)]
+# ---------- 树 ----------
+SP={'ginkgo':0,'sophora':1,'poplar':2,'cypress':3,'cedar':4,'willow':5,'maple':6}
+trees=[];grid=defaultdict(list)
+hard=U([asph.buffer(.7),BU.buffer(2.6),water.buffer(.8),foot.buffer(.45),track,pitch,court.buffer(1),park,plaza,lawn.buffer(1)]);prepare(hard)
+hard2=U([asph.buffer(.35),BU.buffer(2.2),water.buffer(.4),track,pitch,court,GATE,lawn.buffer(.3)]);prepare(hard2);prepare(CAMPUS)
+def add(x,y,sp,scale,mind,H=hard):
+    if not contains_xy(CAMPUS,x,y) or contains_xy(H,x,y):return False
+    gx,gy=int(x//8),int(y//8)
+    for i in(-1,0,1):
+        for j in(-1,0,1):
+            for t in grid[gx+i,gy+j]:
+                if (t[0]-x)**2+(t[1]-y)**2<((mind+t[4])/2)**2:return False
+    t=(x,y,sp,scale,mind);trees.append(t);grid[gx,gy].append(t);return True
+MAN=[(-15,276,4,1.0),(17,276,4,1.05),(-21,283,4,.9),(23.5,284,4,.95),(-20,268,3,.9),(24,268,3,.8)]
+for s in(-1,1):  # 二校门两侧的桧柏（照片）
+    MAN+=[(s*11.5,6,3,1.05),(s*15.5,3.5,3,1.2),(s*15,9.5,3,1.1),(s*20,6,3,1.15),(s*19,12,3,.95),(s*13,14,3,1.0)]
+for x,y,sp,sc in MAN:add(x,y,sp,sc,3,H=U([BU.buffer(1.5),asph.buffer(.3),foot.buffer(-.3)]))
+# 草坪两侧各一排（照片：东西两侧路旁各一排国槐）
+c=list(lawn.minimum_rotated_rectangle.exterior.coords);es=sorted([(c[i],c[i+1]) for i in range(4)],key=lambda e:-math.dist(*e))[:2]
+for a,b_ in es:
+    L=math.dist(a,b_);mx=(a[0]+b_[0])/2;out=-1 if mx<lawn.centroid.x else 1
+    k=4
+    while k<L-2:
+        x=a[0]+(b_[0]-a[0])*k/L+out*1.7;y=a[1]+(b_[1]-a[1])*k/L;add(x,y,1,rnd.uniform(.72,.95),5,H=U([BU,asph.buffer(-1)]));k+=rnd.uniform(7.5,9.5)
+for t in D['trees']:add(*t,rnd.choice([0,1,1,2,6]),rnd.uniform(.8,1.1),3,hard2)
+def along(pts,off,step,sp,mind,H):
+    L=LineString(pts);k=rnd.uniform(1,step);n=0
+    while k<L.length:
+        p=L.interpolate(k);q=L.interpolate(min(k+.5,L.length));o=L.interpolate(max(0,k-.5));dx,dy=q.x-o.x,q.y-o.y;d=math.hypot(dx,dy) or 1
+        s=sp() if callable(sp) else sp
+        n+=add(p.x-dy/d*off+rnd.uniform(-.25,.25),p.y+dx/d*off+rnd.uniform(-.25,.25),s,rnd.uniform(.85,1.18),mind,H);k+=step*rnd.uniform(.92,1.1)
+    return n
+for r in D['tree_rows']:along(r['pts'],0,5.5,rnd.choice([0,1,2]),4,hard2)
+RS={'清华路':0,'学堂路':2,'新民路':1,'至善路':2,'明德路':0,'紫荆路':1,'熙春路':1,'近春路':0,'光华路':0,'日新路':1}
+for r in sorted(A,key=lambda r:r['name']!='清华路'):
+    if r['cls'] in SIDE:
+        sp=RS.get(r['name'],[1,1,2,0,1][hsh(r['name'] or r['id'])%5])
+        for s in(-1,1):along(r['pts'],s*(r['w']/2+1.15),6.2 if sp!=2 else 5.2,sp,4.6,hard2)
+    elif r['cls']=='service' and LineString(r['pts']).length>35:
+        sp=[1,0,1,6,2][hsh(r['id'])%5]
+        for s in(-1,1):along(r['pts'],s*(r['w']/2+1.3),7.5,sp,5,hard)
+gr=[(P(q),q['kind']) for q in D['green'] if q['name']!='大草坪'];gt=STRtree([g for g,_ in gr]);pond=U([P(q) for q in D['water']]);
+big=U([P(q) for q in D['water'] if P(q).area>1500]);prepare(big);near=big.buffer(9);prepare(near)
+x0,y0,x1,y1=CAMPUS.bounds
+for _ in range(60000):
+    x,y=rnd.uniform(x0,x1),rnd.uniform(y0,y1)
+    if contains_xy(hard,x,y):continue
+    p=Point(x,y);k=[gr[i][1] for i in gt.query(p) if gr[i][0].contains(p)]
+    if contains_xy(near,x,y) and rnd.random()<.5:add(x,y,5,rnd.uniform(.85,1.15),8);continue
+    wood='forest' in k or 'wood' in k;pr=1 if wood else .5 if k else .3
+    if rnd.random()>pr:continue
+    sp=rnd.choices([0,1,2,3,4,6],[2,5,3,3 if wood else 2,1,1.2] if not k else [2,5,2.5,3.5,1.6,1.6])[0]
+    add(x,y,sp,rnd.uniform(.7,1.2),{0:5.5,1:6.5,2:5,3:4,4:7.5,6:5}[sp]*(1 if wood else 1.5))
+print('树',len(trees),[sum(t[2]==i for t in trees) for i in range(7)])
+T=np.array([(x,y,sp,sc,rnd.random()) for x,y,sp,sc,_ in trees],np.float32)
+# ---------- 路灯、长椅、停放的自行车 ----------
+lamps=[];benches=[];bikes=[]
+free=U([asph.buffer(.15),BU.buffer(.6),water.buffer(.4),lawn,track,pitch,court,GATE]);prepare(free)
+def ok(x,y):return contains_xy(CAMPUS,x,y) and not contains_xy(free,x,y)
+def farfrom(L,x,y,d):return all((a[0]-x)**2+(a[1]-y)**2>d*d for a in L)
+for r in A+F:
+    L=LineString(r['pts'])
+    if r['cls'] in SIDE or (r['cls'] in('footway','pedestrian','service') and L.length>40 and r['name']!='x'):
+        big_=r['cls'] in SIDE;k=6
+        while k<L.length:
+            p=L.interpolate(k);q=L.interpolate(min(k+.5,L.length));an=math.atan2(q.y-p.y,q.x-p.x);s=1 if int(k/27)%2 else -1;o=r['w']/2+.55
+            x,y=p.x-math.sin(an)*o*s,p.y+math.cos(an)*o*s
+            if ok(x,y) and farfrom(lamps,x,y,20 if big_ else 17) and farfrom([t for i in(-1,0,1) for j in(-1,0,1) for t in grid[int(x//8)+i,int(y//8)+j]],x,y,1.1):lamps.append((x,y,an-math.pi/2*s,1 if big_ else 0))
+            k+=27
+        if r['cls'] in('footway','pedestrian') and rnd.random()<.5:
+            k=rnd.uniform(8,30)
+            while k<L.length:
+                p=L.interpolate(k);q=L.interpolate(min(k+.5,L.length));an=math.atan2(q.y-p.y,q.x-p.x);s=rnd.choice([-1,1]);o=r['w']/2+1.0;x,y=p.x-math.sin(an)*o*s,p.y+math.cos(an)*o*s
+                if ok(x,y) and farfrom(benches,x,y,14):benches.append((x,y,an+(math.pi if s>0 else 0),0))
+                k+=rnd.uniform(28,60)
+bikezone=U([asph.buffer(.1),BU.buffer(.5),water,foot.buffer(-.4),GATE,lawn,track,pitch]);prepare(bikezone)
+def bikerow(x,y,an,n,face):
+    for i in range(n):
+        px,py=x+math.cos(an)*i*.62,y+math.sin(an)*i*.62
+        if rnd.random()<.82 and contains_xy(CAMPUS,px,py) and not contains_xy(bikezone,px,py):bikes.append((px,py,face+rnd.gauss(0,.09),rnd.random()))
+for q in D['paved']:
+    if q['kind']=='bicycle_parking':
+        m=P(q).minimum_rotated_rectangle.exterior.coords;e=max(((m[i],m[i+1]) for i in range(4)),key=lambda s:math.dist(*s));L=math.dist(*e);an=math.atan2(e[1][1]-e[0][1],e[1][0]-e[0][0]);cx,cy=P(q).centroid.coords[0]
+        bikerow(cx-math.cos(an)*L*.45,cy-math.sin(an)*L*.45,an,min(60,int(L*.9/.62)),an+math.pi/2)
+for b,g in zip(B,BP):
+    if g.area<500:continue
+    o=b['o'];n=len(o);es=sorted(range(n),key=lambda i:-math.dist(o[i],o[(i+1)%n]))[:2]
+    for i in es:
+        a,c_=o[i],o[(i+1)%n];L=math.dist(a,c_)
+        if L<18 or rnd.random()<.25:continue
+        an=math.atan2(c_[1]-a[1],c_[0]-a[0]);k=rnd.uniform(3,L*.35);nx,ny=math.sin(an),-math.cos(an);bikerow(a[0]+math.cos(an)*k+nx*1.6,a[1]+math.sin(an)*k+ny*1.6,an,rnd.randint(7,24),an+math.pi/2)
+# 清华学堂西侧整排自行车（照片）
+bikerow(42.2,140,math.radians(95),55,math.radians(5))
+print('路灯',len(lamps),'长椅',len(benches),'自行车',len(bikes),'路缘',len(kl),'栏杆',len(rail))
+# ---------- 虚线 ----------
+dash=[r['pts'] for r in A if r['cls'] in SIDE and r['w']>=6 and LineString(r['pts']).length>25 and r['name'] in RS]
+# ---------- 掩膜图：R=落叶密度(金) G=落叶密度(杂) B=草/沥青类别 ----------
+mx0,my0,mw,mh=-800,-960,1920,2400   # 1 m/像素
+def raster(gs,val=255,sc=1):
+    im=Image.new('L',(mw*sc,mh*sc));d=ImageDraw.Draw(im)
+    for q in polys(gs):
+        f=lambda c:[((x-mx0)*sc,(y-my0)*sc) for x,y in c]
+        d.polygon(f(q.exterior.coords),fill=val)
+        for r in q.interiors:d.polygon(f(r.coords),fill=0)
+    return np.array(im)
+from scipy.ndimage import gaussian_filter
+gold=np.zeros((mh,mw),np.float32);oth=np.zeros((mh,mw),np.float32)
+R0={0:3.4,1:5,2:3.4,3:1.6,4:3.6,5:4.6,6:2.6}
+for x,y,sp,sc,_ in trees:
+    if sp in(3,4):continue
+    i,j=int(x-mx0),int(y-my0)
+    if 0<=i<mw and 0<=j<mh:(gold if sp==0 else oth)[j,i]+=sc*(1 if sp!=5 else .4)
+gold=gaussian_filter(gold,3.2)*62;oth=gaussian_filter(oth,3.8)*70
+gm=raster(U([layers['grass'],layers['lawn']]))
+Image.fromarray(np.stack([np.clip(gold*200,0,255),np.clip(oth*170,0,255),gm],-1).astype(np.uint8)).save('data/cache/mask.png')
+# ---------- 光照烘焙用的高度场 ----------
+hf=np.zeros((mh,mw),np.float32);bid=np.zeros((mh,mw),np.int16)
+for k,(b,g) in enumerate(zip(B,BP)):
+    im=Image.new('L',(mw,mh));d=ImageDraw.Draw(im);d.polygon([(x-mx0,y-my0) for x,y in b['o']],fill=1)
+    for r in b['i']:d.polygon([(x-mx0,y-my0) for x,y in r],fill=0)
+    bb=[int(v) for v in(g.bounds[0]-mx0-2,g.bounds[1]-my0-2,g.bounds[2]-mx0+3,g.bounds[3]-my0+3)];bb=[max(0,v) for v in bb];sl=(slice(bb[1],bb[3]),slice(bb[0],bb[2]));m=np.array(im)[sl]>0
+    hf[sl][m]=np.maximum(hf[sl][m],b['h']+(2.5 if 'roof' in b else 0));bid[sl][m]=k+1
+wm=raster(water)>0
+np.savez_compressed('data/cache/hf.npz',hf=hf,bid=bid,style=np.array([b['s'] for b in B]),trees=T,water=wm,grass=gm>0,asph=raster(layers['asphalt'])>0,origin=np.array([mx0,my0]))
+# ---------- 打包 ----------
+def flat(ls):
+    c=np.array([len(l) for l in ls],np.uint32);return c,(np.concatenate([np.array(l,np.float32).reshape(-1,2) for l in ls]) if ls else np.zeros((0,2),np.float32))
+arr={'gv':GV,'gm':GM,'gi':GI,'wv':WV,'wi':WI,'trees':T,'lamps':np.array(lamps,np.float32),'benches':np.array(benches,np.float32),'bikes':np.array(bikes,np.float32)}
+for n,l in(('kerb',kl),('bank',bank),('rail',rail),('dash',dash),('edge',[list(CAMPUS.exterior.coords)])):arr[n+'c'],arr[n]=flat(l)
+off=0;man={};blob=b''
+for k,a in arr.items():
+    b_=a.tobytes();man[k]=[a.dtype.name,off,int(a.size)];b_+=b'\0'*(-len(b_)%4);blob+=b_;off+=len(b_)
+names=[]
+for r in roads:
+    if r['name'] and r['cls'] in ASPH|{'pedestrian','footway'}:names.append({'n':r['name'],'p':r['pts']})
+W={'arrays':man,'tiles':tiles,'buildings':B,'roadnames':names,'landmarks':D['landmarks'],'gates':D['gates'],'mask':[mx0,my0,mw,mh],
+ 'map':{'roads':[[r['w'],r['pts']] for r in A+F],'water':[q for q in D['water']],'wl':[l['pts'] for l in D['waterlines']],'green':[{'outer':q['outer'],'holes':q['holes']} for q in D['green']],'sport':[{'outer':q['outer']} for q in D['sport']],'boundary':D['boundary'][0]['outer']}}
+import os;os.makedirs('assets',exist_ok=True)
+j=json.dumps(W,ensure_ascii=False,separators=(',',':')).encode()
+c=zlib.compressobj(9,zlib.DEFLATED,-15);open('assets/world.bin','wb').write(c.compress(struct.pack('<I',len(j))+j+b'\0'*(-len(j)%4)+blob)+c.flush())
+print('world.bin',os.path.getsize('assets/world.bin')//1024,'KB')

@@ -2,3 +2,5 @@ bpy==5.3.1
 shapely==2.1.2
 matplotlib==3.10.8
 Pillow
+scipy==1.18.1
+mapbox_earcut
