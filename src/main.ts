@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { loadWorld, world, arr, lines, pixels } from './data';
 import { Sun, SunShadow } from './shadow';
 import { uber, loadTextures, U } from './materials';
-import { ground } from './ground';
+import { ground, WATER_Y } from './ground';
 import { buildings } from './buildings';
 import { Trees } from './trees';
 import { Sky, PK, PRE } from './sky';
 import { Post } from './post';
 import { Water } from './water';
-import { Scatter, wholeBike, lamp, bench, acUnit, bin } from './props';
+import { Scatter, wholeBike, lamp, bench, acUnit, bin, lotus } from './props';
 import { Rider, Collider, Input } from './rider';
 import { heroes, heroSet } from './heroes';
 import { Near, Snow } from './nearfield';
@@ -16,7 +16,7 @@ import { mount, $, progress, MiniMap, roadName } from './ui';
 import { Audio_ } from './audio';
 import { Checkin } from './landmarks';
 const Q = new URLSearchParams(location.hash.slice(1) || location.search), T0 = performance.now(), tick = () => new Promise(r => setTimeout(r));
-const TIER = { low: { name: '低', dpr: 1, sh: 1024, msaa: 0, ao: false, vol: false, half: true, tq: .6, g: 0, l: 3000, refl: 0 }, mid: { name: '中', dpr: 1, sh: 1536, msaa: 4, ao: true, vol: true, half: true, tq: .85, g: 12000, l: 9000, refl: .4 }, high: { name: '高', dpr: 1.5, sh: 2048, msaa: 4, ao: true, vol: true, half: false, tq: 1, g: 42000, l: 20000, refl: .5 } } as const; type TK = keyof typeof TIER;
+const TIER = { low: { name: '低', dpr: 1, sh: 1024, msaa: 0, ao: false, vol: false, half: true, tq: .5, g: 0, l: 3000, refl: 0 }, mid: { name: '中', dpr: 1, sh: 1536, msaa: 4, ao: true, vol: true, half: true, tq: .85, g: 9000, l: 9000, refl: .4 }, high: { name: '高', dpr: 1.5, sh: 2048, msaa: 4, ao: true, vol: true, half: false, tq: 1, g: 42000, l: 20000, refl: .5 } } as const; type TK = keyof typeof TIER;
 const store = { get(k: string) { try { return localStorage.getItem('thu-ride-' + k); } catch { return null; } }, set(k: string, v: string) { try { localStorage.setItem('thu-ride-' + k, v); } catch { /* 隐私模式 */ } } };
 async function boot() {
   mount(); const canvas = $('#c') as HTMLCanvasElement; let r: THREE.WebGLRenderer; try { r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch { progress(0, '这个浏览器没有开启 WebGL2，请用最新版 Chrome 打开，并在设置里打开“使用图形加速”。'); return; }
@@ -33,11 +33,12 @@ async function boot() {
   await heroes(G, col, f => progress(.88 + f * .04, '修建清华园'));
   const lamps = rows('lamps'), bikes = rows('bikes'), ben = rows('benches'); lamps.forEach(p => col.circ(p[0], p[1], .12)); ben.forEach(p => col.circ(p[0], p[1], .5));
   const sc = [new Scatter(lamps.map(p => [p[0], p[1], 0, p[2], 1]), [{ g: lamp(2), far: 40, cap: 200 }, { g: lamp(1), far: 260, cap: 1661 }], small), new Scatter(bikes.map((p, i) => [p[0], p[1], 0, p[2] + (p[3] - .5) * .12, i % 5 ? 1 : .94]), [{ g: wholeBike(1, true), far: 60, cap: 1500 }], small), new Scatter(ben.map(p => [p[0], p[1], 0, p[2] + Math.PI / 2, 1]), [{ g: bench(), far: 110, cap: 281 }], small), new Scatter(ex.ac.map(p => [p[0], p[1], p[2], p[3], 1]), [{ g: acUnit(), far: 120 * t.tq, cap: 2500 }], small), new Scatter(ben.filter((_, i) => i % 2 === 0).map(p => [p[0] + Math.cos(p[2] + 1.57) * 1.9, p[1] + Math.sin(p[2] + 1.57) * 1.9, 0, p[2] + Math.PI / 2, 1]), [{ g: bin(), far: 90, cap: 150 }], small)];
+  const lot = rows('lotus').map(p => [p[0], p[1], WATER_Y, p[2], p[3]]), lts = [0, 1, 2].map(k => new Scatter(lot, [{ g: lotus(k), far: 26, cap: 700, shadow: k < 2 }, { g: lotus(k, true), far: 105, cap: 5000, shadow: false }], small)), pick = (k: PK) => { const w = k === 'dusk' ? 0 : k === 'morning' ? 1 : 2; lts.forEach((l, i) => l.mesh.forEach(m => m.visible = i === w)); }; sc.push(...lts); pick(sky.cur);
   progress(.92, '放水入池'); await tick(); const water = new Water(G); water.on = t.refl > 0; water.mat.uniforms.ice.value = sky.cur === 'snow' ? 1 : 0; const near = new Near(small, trees.tex, t.g, t.l), flakes = new Snow(scene, mobile ? 2500 : 7000);
   const mk = U.uMask.value.image, isGrass = (x: number, y: number) => { const [x0, y0] = world.mask, i = (Math.floor(y - y0) * mk.width + Math.floor(x - x0)) * 4; return mk.data[i + 2] > 128; }; const inp = new Input(canvas), rider = new Rider(scene, col, isGrass), au = new Audio_(), map = new MiniMap(); const P0 = (Q.get('p') ?? '-9.3,-9.8,0.1').split(',').map(Number); rider.place(P0[0], P0[1], P0[2] ?? 0); const chk = new Checkin(() => store.get('done'), v => store.set('done', v)); map.done = chk.done; chk.onNew = () => au.bell(.5);
   const setExpo = () => { // 曝光 雾密度 高度衰减 太阳散射 天空散射 白平衡×3 光晕 暗部色×3 亮部色×3 对比 饱和 雾起点 雾展开 黑位 天空曝光
     const e = { dusk: [1.62, .0018, .012, 1.1, .6, 1.05, 1, .9, .6, 1.1, .98, .85, 1.03, 1, .93, 1.07, .93, 45, 240, .008, .43], morning: [1.75, .0006, .012, .9, .7, 1.03, 1, .96, .35, 1.03, 1, 1.0, 1.02, 1, .96, 1.05, .92, 60, 320, .008, .62], snow: [1.55, .0022, .008, 0, 1, 1.0, 1, 1.02, .5, .99, 1, 1.05, 1.01, 1, .99, 1.12, 1.0, 25, 200, .006, .72] }[sky.cur], u = post.u; u.expo.value = e[0]; u.fog.value.set(e[1], e[2], e[3], e[4]); u.warm.value.set(e[5], e[6], e[7]); u.glow.value = e[8]; u.toneS.value.set(e[9], e[10], e[11]); u.toneH.value.set(e[12], e[13], e[14]); u.con.value = e[15]; u.sat.value = e[16]; u.air.value.set(e[17], e[18], e[19], e[20]); }; setExpo();
-  const setTime = async (k: PK) => { await sky.set(k); trees.setSeason(PRE[k].season); trees.update(rider.x, rider.y, true); water.mat.uniforms.ice.value = k === 'snow' ? 1 : 0; setExpo(); post.first = true; };
+  const setTime = async (k: PK) => { await sky.set(k); trees.setSeason(PRE[k].season); trees.update(rider.x, rider.y, true); water.mat.uniforms.ice.value = k === 'snow' ? 1 : 0; pick(k); setExpo(); post.first = true; };
   let rs = 1; const resize = () => { const d = Math.min(devicePixelRatio, t.dpr) * rs, w = Math.max(2, innerWidth * d | 0), h = Math.max(2, innerHeight * d | 0); r.setSize(w, h, false); post.size(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
   // 菜单
   const mn = $('#mn'); const btn = (s: string, f: (b: HTMLButtonElement) => void, on = false) => { const b = document.createElement('button'); b.textContent = s; if (on) b.classList.add('on'); b.onclick = () => { f(b); b.blur(); }; mn.append(b); return b; }; const tb = (['dusk', 'morning', 'snow'] as PK[]).map(k => btn({ dusk: '傍晚', morning: '上午', snow: '雪天' }[k], async b => { tb.forEach(q => q.classList.toggle('on', q === b)); await setTime(k); }, k === sky.cur)); (Object.keys(TIER) as TK[]).forEach(k => btn(TIER[k].name, () => { store.set('q', k); location.hash = ''; location.reload(); }, k === tk)); const sb = btn('声音 开', () => { au.set(!au.on); sb.textContent = au.on ? '声音 开' : '声音 关'; if (au.on) au.start(); });

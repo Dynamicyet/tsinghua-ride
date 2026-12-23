@@ -49,3 +49,6 @@ export class Sun extends THREE.Light {
 }
 /** 只在部分级联里投影，减少重复绘制 */
 export function castIn(m: THREE.InstancedMesh, ok: (c: number) => boolean) { let n = 0; m.onBeforeShadow = ((_r: any, _o: any, _c: any, s: any) => { n = m.count; if (!ok(s.userData.i ?? 0)) m.count = 0; }) as any; m.onAfterShadow = (() => { m.count = n; }) as any; }
+
+/** 普通网格按级联换索引范围：f(级联) 返回 [起点,数量]，数量 0 = 不投影 */
+export function castRange(m: THREE.Mesh, f: (c: number) => [number, number]) { const d = m.geometry.drawRange; let a = 0, b = 0; m.onBeforeShadow = ((_r: any, _o: any, _c: any, s: any) => { a = d.start; b = d.count; const q = f(s.userData.i ?? 0); d.start = q[0]; d.count = q[1]; }) as any; m.onAfterShadow = (() => { d.start = a; d.count = b; }) as any; }

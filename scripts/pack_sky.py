@@ -26,7 +26,7 @@ for k,p in PRESETS.items():
         for sg_,am in((3,.7),(14,.55),(50,.3)):g=g+k2*am*p['crisp']*np.clip(g-np.stack([gaussian_filter(g[...,i],sg_,mode=('nearest','wrap')) for i in range(3)],-1),-.12*g,.12*g)
         o=np.maximum(g,0)**3
     if p.get('cloud'):  # 云提亮偏暖，蓝天加饱和
-        cl_=np.clip(1-(o[...,2]-o[...,0])/np.maximum(o[...,2],1e-4)*1.9,0,1)[...,None];cl_=cl_*np.clip((np.degrees(E)-1)/5,0,1)[...,None];l0=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];m0=np.percentile(l0[cl_>.6],70);lk=np.clip((m0/np.maximum(l0,1e-4))**.62,.6,3.2);o=o*(1-cl_+cl_*lk*np.array(p['cloud'],np.float32));lu=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];o=np.maximum(lu+(o-lu)*(1+.25*(1-cl_)),0)
+        cl_=np.clip(1-(o[...,2]-o[...,0])/np.maximum(o[...,2],1e-4)*1.9,0,1)[...,None];cl_=cl_*np.clip((np.degrees(E)-1)/5,0,1)[...,None];l0=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];m0=np.percentile(l0[cl_>.6],70);lk=np.clip((m0/np.maximum(l0,1e-4))**.5,.6,3.0);sw_=np.clip(np.cos(E)*np.cos(AZ-math.radians(p['az']))*.5+.5,0,1)[...,None]**1.6;cg=np.array(p['cloud'],np.float32)*sw_+np.array(p.get('cloud2',p['cloud']),np.float32)*(1-sw_);o=o*(1-cl_+cl_*lk*cg);lu=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];o=np.maximum(lu+(o-lu)*(1+.25*(1-cl_)),0)
     if p.get('cloud'):  # 比同高度晴空更暗的灰丝换回蓝天：每行取晴空像素的中位色
         sat=(o[...,2]-o[...,0])/np.maximum(o[...,2],1e-4);ref=np.zeros((H,3),np.float32);ok=np.zeros(H,bool)
         for r in range(H):

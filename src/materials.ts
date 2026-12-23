@@ -100,7 +100,7 @@ void facade( inout vec3 alb ) {
     vec3 cc = mix( vec3( 0.42, 0.4, 0.36 ), vec3( 0.3, 0.34, 0.36 ), h11( seed * 7.7 ) ) * ( 0.75 + 0.25 * sin( g.x * 70.0 ) ) * 0.5; inn = mix( inn, cc, cu );
     vec3 warm = mix( vec3( 1.0, 0.60, 0.27 ), vec3( 1.0, 0.80, 0.55 ), step( 0.7, h11( seed * 17.3 ) ) );
     alb = mix( inn, s == 11 ? vec3( 0.13, 0.2, 0.25 ) : s == 12 ? vec3( 0.24, 0.035, 0.022 ) : vec3( B.z ), w ); gGlass = 1.0 - w; gRough = mix( 0.05, 0.5, w ); gN = normalize( vec3( ( h21( cell + floor( u ) * 3.7 + 0.5 ) - 0.5 ) * 0.035, ( h21( cell + floor( u ) * 5.1 + 9.0 ) - 0.5 ) * 0.03, 1.0 ) );
-    gEm = warm * lit * ( 1.0 - w ) * ( 0.22 + 0.5 * dp + 0.8 * ceil_ * dp ) * ( cu > 0.5 ? 0.55 : 1.0 ) * 0.9; gA = 0.8;
+    gEm = warm * lit * ( 1.0 - w ) * ( 0.22 + 0.5 * dp + 0.8 * ceil_ * dp ) * ( cu > 0.5 ? 0.55 : 1.0 ) * 0.9 * ( 1.0 - 0.9 * smoothstep( 0.02, 0.3, l.z ) ); gA = 0.8;
   }
   vec2 e = g + l.xy / max( l.z, 0.02 ) * z, sf = hf - abs( e ); gSun = smoothstep( -0.015, 0.015, min( sf.x, sf.y ) ); gSnowK = 0.0;
 }

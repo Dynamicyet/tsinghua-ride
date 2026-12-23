@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { patch } from './materials';
 import { tube } from './geom';
 import { castIn } from './shadow';
+import { rng } from './data';
 type C3 = [number, number, number]; export const PAINT: C3 = [-1, 0, 0];
 const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
 export class Parts {
@@ -78,4 +79,22 @@ export class Scatter {
     for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) for (const id of this.grid.get((cx + i) * 4096 + cy + j) ?? []) { const p = this.it[id], d = Math.hypot(p[0] - x, p[1] - y); let l = 0; while (l < this.lv.length && d > this.lv[l].far * k) l++; if (l === this.lv.length || n[l] >= this.lv[l].cap) continue; this.q.setFromAxisAngle(this.up, p[3]); this.M.compose(P.set(p[0], p[2], -p[1]), this.q, S.setScalar(p[4] ?? 1)); this.mesh[l].setMatrixAt(n[l]++, this.M); }
     this.mesh.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n[i] * 16); m.instanceMatrix.needsUpdate = true; });
   }
+}
+
+/** 一簇荷叶。k=0 秋天枯荷（褐色卷边、折断的梗） 1 夏天绿荷 2 雪天残梗 */
+export function lotus(k: number, far = false) {
+  const p = new Parts(), R = rng(61 + k), n = far ? [6, 6, 4][k] : [13, 9, 9][k];
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + R(), d = .15 + Math.sqrt((i + R()) / n) * .95, x = Math.cos(a) * d, z = Math.sin(a) * d, h = k === 1 ? .1 + R() * .85 : .18 + R() * .62, ln = k === 1 ? .12 : .45, lx = (R() - .5) * ln, lz = (R() - .5) * ln, st: C3 = k === 1 ? [.10, .17, .05] : [.105, .07, .04], bent = k !== 1 && R() < .6;
+    // 梗：枯荷多半在上部折断，叶子倒挂
+    const m1 = V(x + lx * .5, h, z + lz * .5), top = bent ? V(m1.x + (R() - .5) * .34, h * (.25 + .45 * R()), m1.z + (R() - .5) * .34) : V(x + lx, h * 1.02, z + lz); if (far) p.tube([V(x, -.1, z), m1], .012, st, 3, .8); else { p.tube([V(x, -.15, z), V(x + lx * .2, h * .6, z + lz * .2), m1], .0065, st, 3, .8); p.tube([m1, top], .0055, st, 3, .8); }
+    if (k === 0 && i % 6 === 5) { p.add(new THREE.CylinderGeometry(.045, .015, .05, 8).translate(top.x, top.y, top.z), [.085, .055, .03], .8); continue; }  // 莲蓬
+    if (k === 2 && i % 3) continue;
+    const r = (k === 1 ? .2 + R() * .15 : .10 + R() * .09) * (far ? 1.35 : 1), m = far ? 6 : 12, dr = k === 1 ? 0 : bent ? 1.5 + R() * .8 : .7 + R() * .7, g = new THREE.BufferGeometry(), pos: number[] = [top.x, top.y - (k === 1 ? .03 : 0), top.z], ix: number[] = [], tx = (R() - .5) * (k === 1 ? .45 : .8), tz = (R() - .5) * (k === 1 ? .45 : .8), ph = R() * 6;
+    for (const f of far ? [1] : [.55, 1]) for (let j = 0; j < m; j++) { const t = j / m * 6.2832, w = k === 1 ? 1 + .05 * Math.sin(t * 5 + ph) : .72 + .28 * Math.sin(t * 3 + ph) * f + .16 * (R() - .5), q = r * f * w * (k === 1 ? 1 : 1 / (1 + dr * .7 * f)), c = Math.cos(t) * q, s = Math.sin(t) * q; pos.push(top.x + c, top.y + c * tx + s * tz + (k === 1 ? .025 * Math.sin(t * 6 + ph) * f : -r * dr * f * (.6 + .4 * Math.sin(t * 4 + ph)) + (j & 1 ? .025 : -.025) * f), top.z + s); }
+    for (let j = 0; j < m; j++) { const e = (j + 1) % m; ix.push(0, 1 + e, 1 + j); if (!far) ix.push(1 + j, 1 + e, 1 + m + e, 1 + j, 1 + m + e, 1 + m + j); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(ix); g.computeVertexNormals(); const f = .6 + .7 * R();
+    p.add(g, k === 1 ? [.085 * f, .19 * f, .055 * f] : [.135 * f, .082 * f, .040 * f], k === 1 ? .55 : .85);
+  }
+  return p.merge();
 }

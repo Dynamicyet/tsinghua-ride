@@ -14,6 +14,6 @@ if (phone) {
 } else if (what === 'deskB') {
   await p.keyboard.press('KeyM'); await p.waitForTimeout(4000); await snap('大地图'); await p.keyboard.press('KeyM'); await p.evaluate(() => window.__g.rider.place(9, 90, 1.57)); await p.waitForTimeout(5000); R.日晷打卡 = await st(); await p.locator('#mn button', { hasText: '声音' }).click(); R.声音按钮 = await p.locator('#mn button', { hasText: '声音' }).textContent(); R.存档 = await p.evaluate(() => JSON.stringify({ ...localStorage }));
 } else {
-  await p.evaluate(() => localStorage.setItem('thu-ride-done', JSON.stringify(['二校门', '日晷', '大礼堂']))); await p.locator('#mn button', { hasText: '雪天' }).click(); await p.waitForTimeout(9000); R.雪天 = await p.evaluate(() => window.__g.sky.cur); await snap('雪天'); await p.reload(); await p.waitForFunction('window.__ready', null, { timeout: 100000 }); await p.waitForTimeout(3000); R.刷新后进度 = await st();
+  await p.evaluate(() => localStorage.setItem('thu-ride-done', JSON.stringify(['二校门', '日晷', '大礼堂']))); await p.locator('#mn button', { hasText: '雪天' }).click({ noWaitAfter: true, timeout: 90000 }); await p.waitForTimeout(9000); R.雪天 = await p.evaluate(() => window.__g.sky.cur); await snap('雪天'); await p.reload(); await p.waitForFunction('window.__ready', null, { timeout: 100000 }); await p.waitForTimeout(3000); R.刷新后进度 = await st();
 }
 R.报错 = errs; R.外部请求 = ext; console.log(JSON.stringify(R, null, 1)); await b.close();

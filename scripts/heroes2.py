@@ -2,6 +2,7 @@
 import sys;sys.path.insert(0,'scripts')
 from hero import *
 from heroes1 import urn
+from shapely.geometry import Polygon
 def loclist(h,O):return[h.loc(*p) for p in O]
 def mainb():
     O=[(745.8,70.3),(744.8,107.1),(726.1,106.5),(726.4,96.9),(710.5,96.3),(709.5,137.0),(705.0,143.4),(699.3,146.9),(692.2,148.5),(685.6,147.8),(679.4,145.2),(675.0,141.6),(670.5,136.2),(671.6,95.5),(655.2,95.0),(654.9,105.1),(636.2,104.6),(637.3,67.2)]
@@ -248,6 +249,77 @@ def ting(h,cx,cy,n,R,eh=3.3,txt=None,bell=False,z0=.6):
     for i in range(n):x,y=pt(R,i);h.rect(x-.2,x+.2,y-.2,y+.2)
 def tings():
     h=H('tings',-50.3,310.5,180,res=1024);ting(h,0,0,6,2.6,3.5,'亭聞',True);KX,KY=85394.,111035.;x,y=h.loc((116.3173131-116.3182677)*KX,(40.0021326-39.9997122)*KY);ting(h,x,y,4,1.9,3.0,'亭清自');return h
-B={'mainb':mainb,'newhall':newhall,'museum':museum,'gym':gym,'observatory':observatory,'gongzi':gongzi,'guyue':guyue,'tings':tings}
+def library():
+    """图书馆老馆：平面按 OSM；斜面主入口按图书馆官网正面照（三联拱窗、两侧八角墩、深出檐、石台阶、三球灯），高度按照片比例推算"""
+    h=H('library',61.95,419.2,223.3,res=2048);h.wallh=0;O=[(71.5,377.4),(67.7,377.3),(66.6,394.3),(70.5,394.7),(69.8,411.8),(54.1,426.6),(34.2,425.4),(34.5,421.4),(16.7,420.3),(16.5,424.1),(-5.3,422.6),(-6.4,438.0),(15.6,439.9),(14.1,465.5),(-43.2,462.8),(-43.7,477.0),(29.8,482.3),(32.8,441.3),(65.0,444.0),(82.3,428.4),(108.9,429.2),(112.0,379.5),(87.3,378.6),(88.4,356.4),(73.2,355.7)]
+    R=[h.loc(*p) for p in O]
+    if Polygon(R).exterior.is_ccw is False:R=R[::-1]
+    B=tint(RBRICK,.86,.80,.76);W=tint(STONE,.80,.76,.69);RT=tint(GREY,.98,.93,.86);RR=tint(RED,.78,.62,.58);ev=9.3;n=len(R)
+    for i in range(n):
+        a,b=R[i],R[(i+1)%n];L=math.dist(a,b);m=np.add(a,b)/2
+        if abs(m[0])<1.5 and abs(m[1])<1.5:continue  # 主入口另建
+        d=np.subtract(b,a)/L;nn=np.array([d[1],-d[0]]);T=lambda u,o,z:(a[0]+d[0]*u+nn[0]*o,a[1]+d[1]*u+nn[1]*o,z)
+        def bx(u0,u1,z0,z1,o,m):
+            q=[T(u0,o,z0),T(u1,o,z0),T(u1,o,z1),T(u0,o,z1)];p=[T(u0,0,z0),T(u1,0,z0),T(u1,0,z1),T(u0,0,z1)];h.quad(*q,m)
+            for e in range(4):h.quad(p[e],p[(e+1)%4],q[(e+1)%4],q[e],m)
+        nb=0 if L<2.6 else max(1,round((L-1.2)/3.9));bw=(L-1.2)/max(nb,1);op=[]
+        for k in range(nb):c=.6+bw*(k+.5);w=min(2.1,bw-1.2);op+=[dict(c=c,w=1.35,z=1.75,h=1.75,d=.28,fill=('pane',11),rev=B),dict(k='arch',c=c,w=w,z=4.75,h=3.3,d=.32,fill=('pane',11),rev=B)]
+        h.wall(a,b,.0,ev-.2,op,B,uvo=i*5.3);h.quad(T(-.09,.09,0),T(L+.09,.09,0),T(L+.09,.09,1.0),T(-.09,.09,1.0),GRAN);h.quad(T(-.09,.09,1.0),T(L+.09,.09,1.0),T(L,0,1.06),T(0,0,1.06),W)
+        for k in range(nb):
+            c=.6+bw*(k+.5);w=min(2.1,bw-1.2)/2;bx(c-.8,c+.8,1.6,1.75,.08,W);bx(c-w-.12,c+w+.12,4.58,4.75,.1,W)
+            r0,r1=w+.02,w+.42;zc=4.75+3.3-w;q=[(math.cos(t),math.sin(t)) for t in np.linspace(math.pi,0,13)]  # 砖拱券
+            for e in range(12):
+                p=lambda r,j,o:T(c+q[j][0]*r,o,zc+q[j][1]*r);h.quad(p(r0,e,.05),p(r0,e+1,.05),p(r1,e+1,.05),p(r1,e,.05),tint(B,.9,.86,.84));h.quad(p(r1,e,.05),p(r1,e+1,.05),p(r1,e+1,0),p(r1,e,0),B);h.quad(p(r0,e,0),p(r0,e+1,0),p(r0,e+1,.05),p(r0,e,.05),B)
+        bx(0,L,4.05,4.25,.05,W)
+        for k in range(int(L/1.5)):u=.75+k*1.5;bx(u-.09,u+.09,ev-.42,ev-.16,.55,tint(WOODR,.5,.6,.5))
+    E=Polygon(ring_offset(R,.85)).difference(Polygon([(-10.1,-6),(10.1,-6),(10.1,6),(-10.1,6)]));E=list(E.exterior.coords)[:-1];k0=min(range(n),key=lambda i:math.hypot(*(np.add(R[i],R[(i+1)%n])/2)));C=[R[(k0+1+i)%n] for i in range(n)];h.mould(C,[(0,ev-.2),(.8,ev-.14),(.85,ev-.12),(.85,ev+.02),(.8,ev+.05)],tint(W,.9,.86,.8),closed=False);h.roof(E,ev+.04,.46,RT,step=1.6)
+    # ---- 斜面主入口体块 ----
+    zt=13.1;f=.3;K=[(-10.8,11),(-10.8,0),(-9.3,-1.5),(-7.3,-1.5),(-5.5,f),(5.5,f),(7.3,-1.5),(9.3,-1.5),(10.8,0),(10.8,11)];G=2.45
+    for i in range(len(K)):
+        a,b=K[i],K[(i+1)%len(K)];L=math.dist(a,b)
+        if i==4:continue
+        op=[dict(c=L/2,w=1.05,z=z,h=hh,d=.22,fill=('pane',11),rev=B) for z,hh in((1.9,2.3),(5.9,2.1),(9.5,1.8))] if i in(2,6) else [];h.wall(a,b,0,zt-.35,op,B,uvo=i*3.1)
+        if op:
+            for o in op:x=(a[0]+b[0])/2;h.box(x-.62,x+.62,a[1]-.07,a[1]+.1,o['z']-.14,o['z'],W,True)
+            x=(a[0]+b[0])/2;h.plane((x,-1.52,zt-.95),(1,0,0),(0,0,1),[(0,-.26),(.26,0),(0,.26),(-.26,0)],[],mat('blank',(.05,.13,.09),False))
+    h.mould(K,[(0,zt-.45),(.1,zt-.42),(.1,zt-.05),(.02,zt),(-.4,zt),(-.4,zt-.3)],W);h.slab(K,zt-.3,mat('concrete',(.6,.58,.55),False));h.mould(K,[(0,0),(.08,0),(.08,.9),(0,.96)],GRAN)
+    P=[-3.1,0,3.1];o=[dict(c=5.5,w=1.95,z=G,h=2.9,d=.7,fill=mat('blank',(.03,.027,.025),False),rev=W)]+[dict(c=5.5+x,w=2.0,z=G+1.0,h=2.25,d=.4,fill=('pane',11),rev=W) for x in(-3.1,3.1)]+[dict(k='arch',c=5.5+x,w=1.95,z=7.35,h=1.95,d=.42,fill=('pane',11),rev=B) for x in P]+[dict(c=5.5+x*.92,w=1.05,z=11.15,h=1.55,d=.2,fill=('pane',11),rev=B) for x in P]
+    h.wall((-5.5,f),(5.5,f),0,13.55,o,B,uvo=2.2)
+    for x in P:  # 石裙板、门窗石套
+        if x:h.box(x-1.18,x+1.18,f-.09,f+.02,G+.05,G+1.0,W,True)
+        for s in(-1,1):h.box(x+s*1.09-.1,x+s*1.09+.1,f-.09,f+.02,G+(1.0 if x else 0),G+3.3,W)
+        h.box(x-1.2,x+1.2,f-.1,f+.02,G+(3.25 if x else 2.9),G+3.55,W,True);h.box(x-1.17,x+1.17,f-.05,f+.02,G+3.55,7.15,W);h.box(x-.95,x+.95,f-.075,f-.03,G+3.75,6.95,tint(W,1.06,1.06,1.05),True);h.box(x-1.28,x+1.28,f-.14,f+.02,7.13,7.33,W,True)
+        q=[(math.cos(t),math.sin(t)) for t in np.linspace(math.pi,0,17)];zc=7.35+1.95-.975
+        for r0,r1,y in((.99,1.13,f-.05),(1.13,1.27,f-.10),(1.27,1.42,f-.15)):
+            for e in range(16):p=lambda r,j,yy:(x+q[j][0]*r,yy,zc+q[j][1]*r);h.quad(p(r0,e,y),p(r0,e+1,y),p(r1,e+1,y),p(r1,e,y),tint(B,.95,.9,.88));h.quad(p(r1,e,y),p(r1,e+1,y),p(r1,e+1,f),p(r1,e,f),B);h.quad(p(r0,e,y+.05),p(r0,e+1,y+.05),p(r0,e+1,y),p(r0,e,y),B)
+    for x in(-4.65,-1.55,1.55,4.65):  # 砖壁柱与雕花石柱头
+        h.box(x-.33,x+.33,f-.15,f+.02,G+.4,7.35,B);h.box(x-.36,x+.36,f-.18,f+.02,7.35,7.9,W,True);h.box(x-.44,x+.44,f-.26,f+.02,7.9,8.12,W,True)
+        for i in range(3):h.rev(x-.22+.22*i,f-.2,[(0,7.45),(.09,7.5),(.11,7.62),(.07,7.76),(0,7.8)],W,8)
+    h.text('圖書館',(-.62,f-.08,G+4.02),(1,0,0),(0,0,1),.46,tint(DARK,.35,.24,.13),1.35,d=.02)
+    h.box(-5.5,5.5,f-.07,f+.02,10.85,11.02,W,True)
+    for i in range(24):  # 檐下彩砖
+        x=-5.3+i*10.6/23;h.plane((x,f-.012,13.18),(1,0,0),(0,0,1),[(0,-.1),(.1,0),(0,.1),(-.1,0)],[],mat('blank',(.06,.17,.10) if i%2 else(.45,.2,.06),False))
+    r=[(-8.6,-1.15),(8.6,-1.15),(8.6,12.5),(-8.6,12.5)];EC=tint(W,.95,.88,.76);h.slab(r[::-1] if False else r,13.55,tint(WOODR,.55,.45,.35),up=False);h.mould(r,[(0,13.55),(.03,13.55),(.03,13.78),(.1,13.86),(.1,13.96),(-.1,14.0)],EC);h.roof(ring_offset(r,.1),13.96,.27,RR,step=1.5)
+    for i in range(20):x=-8.2+i*16.4/19;h.box(x-.075,x+.075,-1.08,f if abs(x)<5.5 else -.5,13.3,13.55,EC,True);h.box(x-.075,x+.075,f-.55 if abs(x)<5.5 else -.9,f if abs(x)<5.5 else -.5,13.1,13.3,EC,True)
+    for s in(-1,1):h.rev(s*5.42,f-.1,[(.055,.3),(.055,13.2)],mat('blank',(.22,.24,.21),False),8);h.rev(s*5.42,f-.1,[(.055,8.4),(.16,8.62),(.16,8.8),(.055,8.85)],mat('blank',(.4,.42,.38),False),8)
+    # ---- 台阶：正面石墙，左右两跑 ----
+    y0,y1=-4.6,-1.7;ST=tint(GRAN,.60,.575,.53)
+    h.slab([(-3.6,y0),(3.6,y0),(3.6,f),(-3.6,f)],G,ST);ns=16
+    for s in(-1,1):
+        for i in range(ns):x0=3.6+i*.34;a,b=sorted((s*x0,s*(x0+.34)));h.box(a,b,y0,y1,0,G*(1-(i+1)/ns)+.001,ST)
+        q=[(3.6,G+.55),(3.6+ns*.34,.62),(3.6+ns*.34+.7,.62),(3.6+ns*.34+.7,0),(3.6,0)]
+        for y,sg in((y0-.35,-1),(y0,1),(y1,-1),(y1+.3,1)):
+            pts=[(s*u,z) for u,z in q];up=(1,0,0) if sg<0 else(-1,0,0);pts=pts if sg<0 else[(-u,z) for u,z in pts];ar=sum(pts[k][0]*pts[(k+1)%5][1]-pts[(k+1)%5][0]*pts[k][1] for k in range(5));h.plane((0,y,0),up,(0,0,1),pts if ar>0 else pts[::-1],[],ST)
+        for ya,yb in((y0-.42,y0+.07),(y1-.07,y1+.37)):
+            for (u0,za),(u1,zb) in zip(q[:3],q[1:4]):
+                A,B_,C,D=(s*u0,ya),(s*u1,ya),(s*u1,yb),(s*u0,yb);v=[(*A,za+.12),(*B_,zb+.12),(*C,zb+.12),(*D,za+.12)];h.quad(*(v if s>0 else v[::-1]),W)
+                for yy,o in((ya,1),(yb,-1)):e=[(s*u0,yy,za-.02),(s*u1,yy,zb-.02),(s*u1,yy,zb+.12),(s*u0,yy,za+.12)];h.quad(*(e if s*o>0 else e[::-1]),W)
+        X=s*3.05;M=mat('blank',(.20,.25,.27),False)  # 三球灯
+        h.box(X-.34,X+.34,y0-.5,y0+.15,G+.6,G+.72,M,True);h.rev(X,y0-.17,[(.3,G+.72),(.24,G+.95),(.13,G+1.1),(.11,G+1.2),(.10,G+2.25),(.16,G+2.35),(.2,G+2.55),(.1,G+2.7),(.05,G+3.0)],M,12);GL=mat('blank',(1.5,1.4,1.2),False)
+        for t in range(3):c,q_=math.cos(t*2.094+.52),math.sin(t*2.094+.52);h.rev(X+c*.3,y0-.17+q_*.3,[(.05,G+2.45),(.09,G+2.66),(.1,G+2.74)],M,8);h.rev(X+c*.3,y0-.17+q_*.3,[(0,G+2.72),(.13,G+2.77),(.185,G+2.91),(.13,G+3.05),(0,G+3.1)],GL,14)
+        h.rev(X,y0-.17,[(0,G+3.0),(.15,G+3.06),(.215,G+3.22),(.15,G+3.38),(0,G+3.44)],GL,14)
+    h.box(-3.6,3.6,y0-.35,y0,0,G+.55,ST);h.box(-3.65,3.65,y0-.42,y0+.07,G+.53,G+.67,W,True)
+    h.solid(R);h.solid(K);h.rect(-9.8,9.8,y0-.4,f);return h
+B={'mainb':mainb,'newhall':newhall,'museum':museum,'gym':gym,'observatory':observatory,'gongzi':gongzi,'guyue':guyue,'tings':tings,'library':library}
 if __name__=='__main__':
     for n in sys.argv[1:] or B:B[n]().finish()

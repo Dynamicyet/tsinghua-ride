@@ -14,7 +14,7 @@ polys=lambda g:[q for q in getattr(g,'geoms',[g]) if q.geom_type=='Polygon' and 
 U=unary_union
 CAMPUS=P(D['boundary'][0])
 # ---------- 建筑 ----------
-CUSTOM={'大礼堂','清华学堂','科学馆','同方部','工字厅','古月堂','中央主楼','新清华学堂','清华大学艺术博物馆','清华天文台','综合体育馆'}
+CUSTOM={'老馆','大礼堂','清华学堂','科学馆','同方部','工字厅','古月堂','中央主楼','新清华学堂','清华大学艺术博物馆','清华天文台','综合体育馆'}
 OLD='第一教学楼 第二教学楼 新水利馆 旧水利馆 旧土木馆 机械工程馆 生物学馆 化学馆 西体育馆 明斋 善斋 平斋 新斋 静斋 强斋 文西楼 文南楼 文北楼 第三教学楼 第四教学楼 第五教学楼 老馆 动振小楼 西阶梯教室 泥沙实验室 电机馆 航空馆 工物馆 焊接馆 汽车研究所 档案馆 十四宿舍 十五宿舍 十六宿舍 十七宿舍 十八宿舍 19宿舍 20宿舍 21宿舍 22宿舍 23宿舍 本科招生 研究生招生 机北楼 旧经管'.split()
 MOD_RED='逸夫馆 李文正馆 第六教学楼 蒙民伟 人文 校史馆 生命科学馆 理科楼 熊知行 何善衡 土木馆 环境 建筑馆 熙春园 荷园 听涛园 丁香园 观畴园 清芬园 桃李园 紫荆园 闻馨园 芝兰园 玉树园 服务楼 C楼 郑裕彤'.split()
 GLASS='刘卿楼 英士楼 伟清楼 李兆基 新土木馆 双清 环境节能 生物医学馆 医学科学楼 北体育馆 游泳馆 经济管理学院 法律图书馆 编教 百川 电子工程馆 吕大龙'.split()
@@ -179,7 +179,7 @@ hard=U([asph.buffer(.7),BU.buffer(2.6),water.buffer(.8),foot.buffer(.45),track,p
 hard2=U([asph.buffer(.35),BU.buffer(2.2),water.buffer(.4),track,pitch,court,GATE,lawn.buffer(.3)]);prepare(hard2);prepare(CAMPUS)
 def fr(E0,N0,face,pts):  # 重点建筑局部坐标 → 校园坐标（与 hero.py 一致）
     t=math.radians(180-face);c,s_=math.cos(t),math.sin(t);return Polygon([(E0+x*c-y*s_,N0+x*s_+y*c) for x,y in pts])
-CLEAR=U([fr(54.7,140.65,215,[(-9,1),(-14,-26),(14,-26),(9,1)]),box(-11,238,13,282),box(-33,200,-13.5,212),fr(691.5,68.75,178.4,[(-23,0),(-23,-52),(23,-52),(23,0)]),fr(-120.1,224.2,183.9,[(-16,-16),(16,-16),(16,17),(-16,17)]),fr(-120.1,224.2,183.9,[(-4,-92),(20,-90),(18,-78),(-4,-80)]),fr(-207.4,166.7,184,[(-26,-15),(26,-15),(26,15),(-26,15)]),Point(428.6,68).buffer(46),Point(-50.3,310.5).buffer(7.5),Point((116.3173131-116.3182677)*85394.,(40.0021326-39.9997122)*111035.).buffer(6),fr(957.5,67.4,178.2,[(-82,-14),(82,-14),(82,62),(-82,62)]),fr(683.9,375.9,178,[(-26,-75),(26,-75),(26,-40),(-26,-40)]),Point(14.4,118.7).buffer(6)]);prepare(CLEAR)
+CLEAR=U([fr(61.95,419.2,223.3,[(-11,0),(-13,-20),(13,-20),(11,0)]),fr(54.7,140.65,215,[(-9,1),(-14,-26),(14,-26),(9,1)]),box(-11,238,13,282),box(-33,200,-13.5,212),fr(691.5,68.75,178.4,[(-23,0),(-23,-52),(23,-52),(23,0)]),fr(-120.1,224.2,183.9,[(-16,-16),(16,-16),(16,17),(-16,17)]),fr(-120.1,224.2,183.9,[(-4,-92),(20,-90),(18,-78),(-4,-80)]),fr(-207.4,166.7,184,[(-26,-15),(26,-15),(26,15),(-26,15)]),Point(428.6,68).buffer(46),Point(-50.3,310.5).buffer(7.5),Point((116.3173131-116.3182677)*85394.,(40.0021326-39.9997122)*111035.).buffer(6),fr(957.5,67.4,178.2,[(-82,-14),(82,-14),(82,62),(-82,62)]),fr(683.9,375.9,178,[(-26,-75),(26,-75),(26,-40),(-26,-40)]),Point(14.4,118.7).buffer(6)]);prepare(CLEAR)
 def add(x,y,sp,scale,mind,H=hard):
     if contains_xy(CLEAR,x,y):return False
     if not contains_xy(CAMPUS,x,y) or contains_xy(H,x,y):return False
@@ -270,7 +270,17 @@ for b,g in zip(B,BP):
         an=math.atan2(c_[1]-a[1],c_[0]-a[0]);k=rnd.uniform(3,L*.35);nx,ny=math.sin(an),-math.cos(an);bikerow(a[0]+math.cos(an)*k+nx*1.6,a[1]+math.sin(an)*k+ny*1.6,an,rnd.randint(7,24),an+math.pi/2)
 # 清华学堂西侧整排自行车（照片）
 bikerow(42.2,140,math.radians(95),55,math.radians(5))
-print('路灯',len(lamps),'长椅',len(benches),'自行车',len(bikes),'路缘',len(kl),'栏杆',len(rail))
+# 荷叶：荷花池大片、水木清华池局部；离岸 2.5 m 以上，按噪声成片（位置为估计）
+lotus=[];lr=np.random.default_rng(77);lph=lr.uniform(0,6.28,(5,2))
+for w in D['water']:
+    g=Polygon(w['outer'],w.get('inner') or []).buffer(0);nm=w.get('name','')
+    if nm not in('荷花池','水木清华池'):continue
+    q=g.buffer(-2.5);x0,y0,x1,y1=q.bounds;st=1.55
+    for x in np.arange(x0,x1,st):
+        for y in np.arange(y0,y1,st):
+            a_,b_=x+lr.uniform(-.8,.8),y+lr.uniform(-.8,.8);v=sum(math.sin(a_*f*math.cos(t)+b_*f*math.sin(t)+u) for f,(t,u) in zip((.09,.13,.19,.29,.43),lph))
+            if v>(-.15 if nm=='荷花池' else .9) and contains_xy(q,a_,b_):lotus.append((a_,b_,lr.uniform(0,6.28),lr.uniform(.8,1.2)))
+print('荷叶簇',len(lotus),'路灯',len(lamps),'长椅',len(benches),'自行车',len(bikes),'路缘',len(kl),'栏杆',len(rail))
 # ---------- 虚线 ----------
 dash=[r['pts'] for r in A if r['cls'] in SIDE and r['w']>=6 and LineString(r['pts']).length>25 and r['name'] in RS]
 # ---------- 掩膜图：R=落叶密度(金) G=落叶密度(杂) B=草/沥青类别 ----------
@@ -301,14 +311,14 @@ for k,(b,g) in enumerate(zip(B,BP)):
     bb=[int(v) for v in(g.bounds[0]-mx0-2,g.bounds[1]-my0-2,g.bounds[2]-mx0+3,g.bounds[3]-my0+3)];bb=[max(0,v) for v in bb];sl=(slice(bb[1],bb[3]),slice(bb[0],bb[2]));m=np.array(im)[sl]>0
     hf[sl][m]=np.maximum(hf[sl][m],b['h']+(2.5 if 'roof' in b else 0));bid[sl][m]=k+1
 wm=raster(water)>0
-HERO={'大礼堂':17,'中央主楼':41,'科学馆':15,'综合体育馆':17,'清华学堂':12.5,'新清华学堂':21,'同方部':6.5,'清华大学艺术博物馆':21,'工字厅':5.5,'古月堂':4.5,'清华天文台':16}
+HERO={'老馆':10.5,'大礼堂':17,'中央主楼':41,'科学馆':15,'综合体育馆':17,'清华学堂':12.5,'新清华学堂':21,'同方部':6.5,'清华大学艺术博物馆':21,'工字厅':5.5,'古月堂':4.5,'清华天文台':16}
 for k,b in enumerate(B):
     if b.get('custom') and b['n'] in HERO:hf[bid==k+1]=HERO[b['n']]
 np.savez_compressed('data/cache/hf.npz',hf=hf,bid=bid,style=np.array([b['s'] for b in B]),trees=T,water=wm,grass=gm>0,asph=raster(layers['asphalt'])>0,origin=np.array([mx0,my0]))
 # ---------- 打包 ----------
 def flat(ls):
     c=np.array([len(l) for l in ls],np.uint32);return c,(np.concatenate([np.array(l,np.float32).reshape(-1,2) for l in ls]) if ls else np.zeros((0,2),np.float32))
-arr={'gv':GV,'gm':GM,'gi':GI,'wv':WV,'wi':WI,'uv':UV_,'ui':UI_,'trees':T,'lamps':np.array(lamps,np.float32),'benches':np.array(benches,np.float32),'bikes':np.array(bikes,np.float32)}
+arr={'gv':GV,'gm':GM,'gi':GI,'wv':WV,'wi':WI,'uv':UV_,'ui':UI_,'trees':T,'lamps':np.array(lamps,np.float32),'benches':np.array(benches,np.float32),'bikes':np.array(bikes,np.float32),'lotus':np.array(lotus,np.float32)}
 for n,l in(('kerb',kl),('bank',bank),('rail',rail),('dash',dash),('edge',[list(CAMPUS.exterior.coords)])):arr[n+'c'],arr[n]=flat(l)
 off=0;man={};blob=b''
 for k,a in arr.items():
