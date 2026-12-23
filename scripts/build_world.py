@@ -73,6 +73,8 @@ for b in D['buildings']:
     if b['hsrc']=='estimated' and s==5 and g.area>500:h=6*fh+.8
     if n in('第二教学楼','文西楼（新闻与传播学院）','文南楼','文北楼'):h=3*3.9+.8
     if '同方部'==n:h=6
+    if b['id'] in('w937833951','w937833952'):s,fh,h=1,FH[1],FH[1]+.8   # 二校门两侧的招生办：照片里是低矮的老平房
+    elif b['hsrc']=='estimated' and s==0 and (g.area<(900 if not n else 420)):h=2*fh+.8   # 无名小楼按 2 层估
     fl=max(1,round((h-.8)/fh))
     sl=s in(0,1) or (s==5) or (s==6 and hsh(b['id'])%3>0)
     if re.search('体育|游泳|餐厅|食堂',n) and s!=0:sl=False
@@ -291,6 +293,9 @@ for k,(b,g) in enumerate(zip(B,BP)):
     bb=[int(v) for v in(g.bounds[0]-mx0-2,g.bounds[1]-my0-2,g.bounds[2]-mx0+3,g.bounds[3]-my0+3)];bb=[max(0,v) for v in bb];sl=(slice(bb[1],bb[3]),slice(bb[0],bb[2]));m=np.array(im)[sl]>0
     hf[sl][m]=np.maximum(hf[sl][m],b['h']+(2.5 if 'roof' in b else 0));bid[sl][m]=k+1
 wm=raster(water)>0
+HERO={'大礼堂':17,'中央主楼':41,'科学馆':15,'综合体育馆':17,'清华学堂':12.5,'新清华学堂':21,'同方部':6.5,'清华大学艺术博物馆':21,'工字厅':5.5,'古月堂':4.5,'清华天文台':16}
+for k,b in enumerate(B):
+    if b.get('custom') and b['n'] in HERO:hf[bid==k+1]=HERO[b['n']]
 np.savez_compressed('data/cache/hf.npz',hf=hf,bid=bid,style=np.array([b['s'] for b in B]),trees=T,water=wm,grass=gm>0,asph=raster(layers['asphalt'])>0,origin=np.array([mx0,my0]))
 # ---------- 打包 ----------
 def flat(ls):

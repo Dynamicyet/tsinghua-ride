@@ -75,13 +75,13 @@ void lay( float l, vec2 uv, out vec3 c, out vec3 n ) {
 }
 float gGlass = 0.0, gSun = 1.0; vec3 gEm = vec3( 0.0 ); vec3 gN = vec3( 0.0, 0.0, 1.0 ); vec3 gT, gB, gNw; float gRough = 0.8, gA = 1.0, gSnowK = 1.0;
 // 窗：宽 高 窗台高 洞深 | 竖分格 横分格 窗框灰度 窗台突出
-const vec4 WA[7] = vec4[7]( vec4( 1.45, 2.15, 0.95, 0.22 ), vec4( 1.25, 1.5, 0.95, 0.16 ), vec4( 2.5, 1.95, 0.95, 0.2 ), vec4( 1.5, 2.5, 0.75, 0.3 ), vec4( 9.0, 9.0, 0.0, 0.05 ), vec4( 1.7, 1.75, 0.9, 0.14 ), vec4( 1.65, 1.5, 0.95, 0.12 ) );
-const vec4 WB[7] = vec4[7]( vec4( 3.0, 4.0, 0.12, 1.0 ), vec4( 2.0, 2.0, 0.3, 1.0 ), vec4( 3.0, 2.0, 0.16, 0.6 ), vec4( 2.0, 3.0, 0.12, 0.0 ), vec4( 2.0, 2.0, 0.3, 0.0 ), vec4( 2.0, 1.0, 0.75, 0.5 ), vec4( 2.0, 1.0, 0.7, 0.4 ) );
+const vec4 WA[13] = vec4[13]( vec4( 1.45, 2.15, 0.95, 0.22 ), vec4( 1.25, 1.5, 0.95, 0.16 ), vec4( 2.5, 1.95, 0.95, 0.2 ), vec4( 1.5, 2.5, 0.75, 0.3 ), vec4( 9.0, 9.0, 0.0, 0.05 ), vec4( 1.7, 1.75, 0.9, 0.14 ), vec4( 1.65, 1.5, 0.95, 0.12 ), vec4( 9.0, 9.0, 0.0, 0.04 ), vec4( 9.0, 9.0, 0.0, 0.04 ), vec4( 1.35, 2.6, 0.8, 0.26 ), vec4( 2.3, 2.1, 1.0, 0.22 ), vec4( 9.0, 9.0, 0.0, 0.04 ), vec4( 9.0, 9.0, 0.0, 0.03 ) );
+const vec4 WB[13] = vec4[13]( vec4( 3.0, 4.0, 0.12, 1.0 ), vec4( 2.0, 2.0, 0.3, 1.0 ), vec4( 3.0, 2.0, 0.16, 0.6 ), vec4( 2.0, 3.0, 0.12, 0.0 ), vec4( 2.0, 2.0, 0.3, 0.0 ), vec4( 2.0, 1.0, 0.75, 0.5 ), vec4( 2.0, 1.0, 0.7, 0.4 ), vec4( 2.0, 2.0, 0.07, 0.0 ), vec4( 2.0, 2.0, 0.6, 0.0 ), vec4( 2.0, 4.0, 0.08, 0.0 ), vec4( 4.0, 3.0, 0.1, 1.0 ), vec4( 2.0, 2.0, 0.22, 0.0 ), vec4( 2.0, 2.0, 0.1, 0.0 ) );
 void facade( inout vec3 alb ) {
   if ( vF.z < 0.5 ) return; vec2 p = vUM; float bx = ( p.x - vF.x ) / vF.y, fy = ( p.y - vF.w ) / vG.y; if ( bx < 0.0 || bx >= vF.z || fy < 0.0 || fy >= vG.x ) return;
   int s = int( vG.z + 0.5 ); vec2 cell = floor( vec2( bx, fy ) ), q = fract( vec2( bx, fy ) ) * vec2( vF.y, vG.y ); vec4 A = WA[ s ], B = WB[ s ];
   if ( s == 4 ) { A.x = vF.y - 0.001; A.y = vG.y - 0.95; A.z = 0.0; }
-  A.x = min( A.x, vF.y - 0.5 * step( float( s ), 3.5 ) ); A.y = min( A.y, vG.y - A.z - 0.35 ); vec2 hf = A.xy * 0.5, d = q - vec2( vF.y * 0.5, A.z + hf.y ); float seed = h21( cell * vec2( 1.7, 3.1 ) + vG.w * 7.13 ), px = fwidth( p.x ) + fwidth( p.y );
+  bool pn = s == 7 || s == 8 || s >= 11; A.x = min( A.x, vF.y - 0.5 * step( float( s ), 3.5 ) ); A.y = min( A.y, vG.y - A.z - ( pn ? 0.0 : 0.35 ) ); vec2 hf = A.xy * 0.5, d = q - vec2( vF.y * 0.5, A.z + hf.y ); float seed = h21( cell * vec2( 1.7, 3.1 ) + vG.w * 7.13 ), px = fwidth( p.x ) + fwidth( p.y );
   vec3 V = normalize( cameraPosition - vWP ), v = vec3( dot( V, gT ), V.y, max( dot( V, gNw ), 0.03 ) ), l = vec3( dot( uSunDir, gT ), uSunDir.y, dot( uSunDir, gNw ) );
   if ( s == 0 && abs( d.x ) < hf.x + 0.12 && d.y > hf.y && d.y < hf.y + 0.24 ) { alb *= 0.78 + 0.2 * step( 0.5, fract( p.x * 7.7 ) ); } // 砖过梁
   if ( B.w > 0.0 && abs( d.x ) < hf.x + 0.1 && d.y < - hf.y && d.y > - hf.y - 0.11 ) { alb = vec3( 0.52, 0.5, 0.47 ) * ( 0.9 + 0.2 * seed ); gN = normalize( vec3( 0.0, smoothstep( -0.09, 0.0, d.y + hf.y ) * 1.2, 1.0 ) ); gRough = 0.8; return; } // 窗台
@@ -92,14 +92,14 @@ void facade( inout vec3 alb ) {
   if ( any( o ) ) { vec2 t = ( sign( k ) * hf - d ) / ( k + 1e-5 * sign( k ) ); float m = min( o.x ? t.x : 9.0, o.y ? t.y : 9.0 ); g = d + k * m; z = D * m; bool sd = ( o.x ? t.x : 9.0 ) < ( o.y ? t.y : 9.0 );
     gN = sd ? vec3( - sign( k.x ), 0.0, 0.05 ) : vec3( 0.0, - sign( k.y ), 0.05 ); if ( s == 3 || s == 5 || s == 6 ) alb = vec3( 0.55, 0.53, 0.5 ); alb *= mix( 0.95, 0.5, z / D ); gA = mix( 1.0, 0.55, z / D ); gRough = 0.85; }
   else {
-    vec2 mc = B.xy; if ( s == 4 ) mc = vec2( max( 1.0, floor( vF.y / 1.5 ) ), 2.0 ); vec2 u = ( g + hf ) / ( 2.0 * hf ) * mc, fu = abs( fract( u - 0.5 ) - 0.5 ) / mc * 2.0 * hf; vec2 ed = hf - abs( g ); float fr = min( min( fu.x, fu.y ) - 0.022, min( ed.x, ed.y ) - 0.055 );
+    vec2 mc = B.xy; if ( s == 4 ) mc = vec2( max( 1.0, floor( vF.y / 1.5 ) ), 2.0 ); if ( pn ) mc = max( vec2( 1.0 ), floor( 2.0 * hf / ( s == 12 ? vec2( 0.17, 0.27 ) : vec2( 0.55, 0.62 ) ) + 0.5 ) ); vec2 u = ( g + hf ) / ( 2.0 * hf ) * mc, fu = abs( fract( u - 0.5 ) - 0.5 ) / mc * 2.0 * hf; vec2 ed = hf - abs( g ); float fr = min( min( fu.x, fu.y ) - ( s == 12 ? 0.011 : 0.022 ), min( ed.x, ed.y ) - 0.055 );
     float w = 1.0 - smoothstep( - px * 0.6, px * 0.6 + 0.002, fr ); w = mix( w, 0.3, smoothstep( 0.05, 0.25, px ) );
     // 室内：带进深的假房间、窗帘、少量亮灯
     float lit = step( 1.0 - uLit, h11( seed * 91.7 + vG.w ) ), cur = h11( seed * 37.1 ); vec2 rm = g + ( - v.xy / v.z ) * 3.0; float ceil_ = smoothstep( 0.2, 1.6, rm.y ), dp = exp( - length( max( abs( rm ) - hf * 1.6, 0.0 ) ) * 0.5 );
     vec3 inn = vec3( 0.022, 0.024, 0.026 ) * ( 0.5 + dp ); float cw = cur < 0.45 ? 0.0 : ( cur - 0.4 ) * 1.35; float cu = smoothstep( 0.0, 0.03, cw - ( 1.0 - abs( g.x ) / hf.x ) );
     vec3 cc = mix( vec3( 0.42, 0.4, 0.36 ), vec3( 0.3, 0.34, 0.36 ), h11( seed * 7.7 ) ) * ( 0.75 + 0.25 * sin( g.x * 70.0 ) ) * 0.5; inn = mix( inn, cc, cu );
     vec3 warm = mix( vec3( 1.0, 0.72, 0.42 ), vec3( 0.95, 0.95, 0.9 ), step( 0.6, h11( seed * 17.3 ) ) );
-    alb = mix( inn, vec3( B.z ), w ); gGlass = 1.0 - w; gRough = mix( 0.05, 0.5, w ); gN = normalize( vec3( ( h21( cell + floor( u ) * 3.7 + 0.5 ) - 0.5 ) * 0.035, ( h21( cell + floor( u ) * 5.1 + 9.0 ) - 0.5 ) * 0.03, 1.0 ) );
+    alb = mix( inn, s == 11 ? vec3( 0.13, 0.2, 0.25 ) : s == 12 ? vec3( 0.24, 0.035, 0.022 ) : vec3( B.z ), w ); gGlass = 1.0 - w; gRough = mix( 0.05, 0.5, w ); gN = normalize( vec3( ( h21( cell + floor( u ) * 3.7 + 0.5 ) - 0.5 ) * 0.035, ( h21( cell + floor( u ) * 5.1 + 9.0 ) - 0.5 ) * 0.03, 1.0 ) );
     gEm = warm * lit * ( 1.0 - w ) * ( 0.22 + 0.5 * dp + 0.8 * ceil_ * dp ) * ( cu > 0.5 ? 0.55 : 1.0 ) * 0.9; gA = 0.8;
   }
   vec2 e = g + l.xy / max( l.z, 0.02 ) * z, sf = hf - abs( e ); gSun = smoothstep( -0.015, 0.015, min( sf.x, sf.y ) ); gSnowK = 0.0;
@@ -128,13 +128,14 @@ void surface( inout vec4 dc ) {
   dc.rgb = c;
 }`;
 const V_UBER = 'attribute float aLay, aAO; attribute vec2 aUM; attribute vec4 aF, aG; attribute vec3 aTint; varying vec2 vUM; varying vec3 vTint; flat varying vec4 vF, vG; flat varying float vLay; varying float vAO; flat varying float vGround;\n';
-export function uber(ground: boolean, extra: THREE.MeshStandardMaterialParameters = {}) {
+export function uber(ground: boolean, extra: THREE.MeshStandardMaterialParameters = {}, ao?: THREE.Texture) {
+  const X = (c: string) => ao ? c.replace(/\bvAO\b/g, 'gAO') : c;
   return patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...extra }), {
-    key: 'uber' + ground, vpars: V_UBER, vbegin: `vUM = aUM; vTint = aTint; vF = aF; vG = aG; vLay = aLay; vAO = aAO; vGround = ${ground ? '1.0' : '0.0'};`, fpars: UBER_F, fcolor: 'surface( diffuseColor );',
+    key: 'uber' + ground + !!ao, uniforms: ao ? { tAO: { value: ao } } : {}, vpars: V_UBER + (ao ? 'attribute vec2 aUV2; varying vec2 vU2;\n' : ''), vbegin: `vUM = aUM; vTint = aTint; vF = aF; vG = aG; vLay = aLay; vAO = aAO; vGround = ${ground ? '1.0' : '0.0'};${ao ? 'vU2 = aUV2;' : ''}`, fpars: UBER_F + (ao ? 'uniform sampler2D tAO; varying vec2 vU2; float gAO = 1.0;\n' : ''), fcolor: ao ? 'gAO = texture( tAO, vU2 ).r; surface( diffuseColor ); diffuseColor.rgb *= mix( 0.82, 1.0, gAO );' : 'surface( diffuseColor );',
     frough: 'roughnessFactor = gRough;', fnormal: `{ vec3 wn = normalize( gT * gN.x + gB * gN.y + ${ground ? 'vec3( 0.0, 1.0, 0.0 )' : 'inverseTransformDirection( normal, viewMatrix )'} * gN.z ); normal = normalize( ( viewMatrix * vec4( wn, 0.0 ) ).xyz ); }`,
     fphys: 'if ( vGround > 0.5 ) { float k = organic( vLay ) && vLay > 9.5 ? 0.18 : 0.55; material.specularF90 = k; material.specularColor = material.specularColorBlended = vec3( 0.04 * k ); } if ( gGlass > 0.01 ) { material.specularColor = material.specularColorBlended = vec3( mix( 0.04, 0.1, gGlass ) ); material.roughness = mix( material.roughness, 0.06, gGlass ); }',
-    femis: 'totalEmissiveRadiance = gEm;', flight: 'directLight.color *= gSun * mix( 1.0, vAO, 0.35 );',
-    giOff: 'vWP + gwN * 1.5', fao: 'reflectedLight.indirectDiffuse *= vAO * gA; reflectedLight.indirectSpecular *= mix( 1.0, vAO, 0.8 );',
+    femis: 'totalEmissiveRadiance = gEm;', flight: X('directLight.color *= gSun * mix( 1.0, vAO, 0.35 );'),
+    giOff: 'vWP + gwN * 1.5', fao: X('reflectedLight.indirectDiffuse *= vAO * gA; reflectedLight.indirectSpecular *= mix( 1.0, vAO, 0.8 );'),
   });
 }
 // ---------------- 载入 ----------------
