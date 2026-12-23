@@ -1,0 +1,3 @@
+#!/bin/bash
+# 构建并截图：go.sh 输出目录 时段 画质 尺寸 机位...
+set -e; cd "$(dirname "$0")/.."; npx tsc --noEmit | head -20; npx vite build --logLevel error; node tests/shot.mjs "$@" 2>&1 | grep -v "GPU stall\|useProgram: program" | cut -c1-1700

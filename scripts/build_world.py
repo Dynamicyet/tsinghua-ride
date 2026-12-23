@@ -145,7 +145,8 @@ for ix in range(int(bx[0]//S0),int(bx[2]//S0)+1):
 GV=np.concatenate(verts).astype(np.float32);GM=np.concatenate(mats);GI=np.concatenate(idx).astype(np.uint32)
 i0=len(verts);wv0=len(verts);tw=len(idx)
 verts,idx,mats=[],[],[];tri(water,0);WV=np.concatenate(verts).astype(np.float32);WI=np.concatenate(idx).astype(np.uint32)
-print('地面三角形',len(GI),'水面',len(WI),'块',len(tiles))
+verts,idx,mats=[],[],[];tri(Polygon([(-800,-960),(1120,-960),(1120,1440),(-800,1440)]).difference(water.buffer(.12)).simplify(.05),0);UV_=np.concatenate(verts).astype(np.float32);UI_=np.concatenate(idx).astype(np.uint32)  # 垫底面，遮住地面拼缝
+print('垫底',len(UI_));print('地面三角形',len(GI),'水面',len(WI),'块',len(tiles))
 def rings(g,mn=1):return [list(r.coords) for q in polys(g) for r in [q.exterior,*q.interiors] if r.length>mn]
 kerb=[LineString(r) for r in rings(layers['asphalt'],3)]
 no=U([layers['parking'].buffer(.15),water.buffer(.3),GATE.buffer(.2),bridge.buffer(1)]);kl=[]
@@ -294,7 +295,7 @@ np.savez_compressed('data/cache/hf.npz',hf=hf,bid=bid,style=np.array([b['s'] for
 # ---------- 打包 ----------
 def flat(ls):
     c=np.array([len(l) for l in ls],np.uint32);return c,(np.concatenate([np.array(l,np.float32).reshape(-1,2) for l in ls]) if ls else np.zeros((0,2),np.float32))
-arr={'gv':GV,'gm':GM,'gi':GI,'wv':WV,'wi':WI,'trees':T,'lamps':np.array(lamps,np.float32),'benches':np.array(benches,np.float32),'bikes':np.array(bikes,np.float32)}
+arr={'gv':GV,'gm':GM,'gi':GI,'wv':WV,'wi':WI,'uv':UV_,'ui':UI_,'trees':T,'lamps':np.array(lamps,np.float32),'benches':np.array(benches,np.float32),'bikes':np.array(bikes,np.float32)}
 for n,l in(('kerb',kl),('bank',bank),('rail',rail),('dash',dash),('edge',[list(CAMPUS.exterior.coords)])):arr[n+'c'],arr[n]=flat(l)
 off=0;man={};blob=b''
 for k,a in arr.items():

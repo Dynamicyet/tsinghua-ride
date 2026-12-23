@@ -1,25 +1,51 @@
-// 阶段 0 的工具链测试：把 OSM 楼块按真实坐标拉起来，只渲染一帧。阶段 1 会替换。
 import * as THREE from 'three';
-import campus from '../data/campus.json';
-const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; r.toneMapping = THREE.AgXToneMapping;
-document.body.append(r.domElement);
-const s = new THREE.Scene(); s.background = new THREE.Color(0xbfd3e6);
-const cam = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 1, 5000);
-cam.position.set(60, 190, 260); cam.lookAt(0, 0, -190); // 从二校门南面上空向北看
-s.add(new THREE.HemisphereLight(0xffffff, 0x887766, 1.5));
-const sun = new THREE.DirectionalLight(0xffe0b0, 3); sun.position.set(-300, 250, 150); sun.target.position.set(0, 0, -200);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -350, right: 350, top: 350, bottom: -350, far: 1200 }); s.add(sun, sun.target);
-const g = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9aa58a }));
-g.receiveShadow = true; s.add(g);
-const m = new THREE.MeshStandardMaterial({ color: 0xc9c2b8 }), hi = new THREE.MeshStandardMaterial({ color: 0xb5452f });
-for (const b of campus.buildings) {
-  const sh = new THREE.Shape(b.outer.map(([x, y]) => new THREE.Vector2(x, y)));
-  for (const h of b.holes as number[][][]) sh.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))));
-  // Shape 在 xy 平面、沿 z 拉伸；绕 x 转 -90° 后 (x,y,z)→(x,z,-y)，正好是 东/上/南
-  const geo = new THREE.ExtrudeGeometry(sh, { depth: b.h, bevelEnabled: false }).rotateX(-Math.PI / 2);
-  const me = new THREE.Mesh(geo, b.name === '大礼堂' ? hi : m); me.castShadow = me.receiveShadow = true; s.add(me);
+import { loadWorld, world, arr, lines, pixels } from './data';
+import { Sun, SunShadow } from './shadow';
+import { uber, loadTextures, U } from './materials';
+import { ground } from './ground';
+import { buildings } from './buildings';
+import { Trees } from './trees';
+import { Sky, PK, PRE } from './sky';
+import { Post } from './post';
+import { Water } from './water';
+import { Scatter, wholeBike, lamp, bench, acUnit, bin } from './props';
+import { Rider, Collider, Input } from './rider';
+import { Near } from './nearfield';
+import { mount, $, progress, MiniMap, roadName } from './ui';
+import { Audio_ } from './audio';
+const Q = new URLSearchParams(location.hash.slice(1) || location.search), T0 = performance.now(), tick = () => new Promise(r => setTimeout(r));
+const TIER = { low: { name: '低', dpr: 1, sh: 1024, msaa: 0, ao: false, vol: false, half: true, tq: .6, g: 0, l: 3000, refl: 0 }, mid: { name: '中', dpr: 1, sh: 1536, msaa: 4, ao: true, vol: false, half: true, tq: .85, g: 22000, l: 9000, refl: .4 }, high: { name: '高', dpr: 1.5, sh: 2048, msaa: 4, ao: true, vol: true, half: false, tq: 1, g: 60000, l: 20000, refl: .5 } } as const; type TK = keyof typeof TIER;
+const store = { get(k: string) { try { return localStorage.getItem('thu-ride-' + k); } catch { return null; } }, set(k: string, v: string) { try { localStorage.setItem('thu-ride-' + k, v); } catch { /* 隐私模式 */ } } };
+async function boot() {
+  mount(); const canvas = $('#c') as HTMLCanvasElement; let r: THREE.WebGLRenderer; try { r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch { progress(0, '这个浏览器没有开启 WebGL2，请用最新版 Chrome 打开，并在设置里打开“使用图形加速”。'); return; }
+  const gl = r.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info'), gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '', mobile = matchMedia('(pointer:coarse)').matches; if (mobile) document.body.classList.add('t');
+  let tk = (Q.get('q') ?? store.get('q')) as TK; const auto = !(tk in TIER); if (auto) tk = mobile ? 'low' : /RTX|RX [6-9]|Apple M[1-9]|Arc|GTX 1[06-9]/i.test(gpu) ? 'high' : /SwiftShader|llvmpipe|Basic/i.test(gpu) ? 'low' : 'mid'; const t = TIER[tk];
+  r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false; r.setClearColor(0, 1);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(55, 1, .12, 4000), post = new Post(r); post.opt = { ao: t.ao, vol: t.vol, msaa: t.msaa, bloom: true };
+  progress(.05, '读取校园数据'); await loadWorld(); await tick(); progress(.1, '载入材质'); await loadTextures(Math.min(8, r.capabilities.getMaxAnisotropy()), t.half, f => progress(.1 + f * .35, '载入材质'));
+  const sky = new Sky(scene, r), key = (Q.get('t') ?? 'dusk') as PK; await sky.set(key in PRE ? key : 'dusk'); (sky.sun as any).shadow.mapSize.set(t.sh, t.sh); progress(.5, '铺设道路'); await tick();
+  const G = new THREE.Group(), mg = uber(true), mw = uber(false, { side: THREE.DoubleSide }); mw.shadowSide = THREE.DoubleSide; scene.add(G); ground(G, mg, mw); progress(.55, '搭建教学楼'); await tick(); const ex = buildings(world.buildings, G, new Set(), mw);
+  progress(.68, '栽种树木'); await tick(); const small = new THREE.Group(); scene.add(small); const TG = new THREE.Group(); scene.add(TG); const trees = new Trees(TG, r); trees.quality = t.tq; trees.season = PRE[sky.cur].season; await trees.init(f => progress(.68 + f * .2, '栽种树木')); trees.setSeason(PRE[sky.cur].season);
+  const col = new Collider(), rows = (k: string) => { const a = arr(k), o: number[][] = []; for (let i = 0; i < a.length; i += 4) o.push([a[i], a[i + 1], a[i + 2], a[i + 3]]); return o; };
+  for (const b of world.buildings) { col.ring(b.o, 1); for (const h of b.i) col.ring(h, 1); } for (const l of lines('bank')) col.ring(l, 0, false); for (const l of lines('rail')) col.ring(l, 0, false); for (const l of lines('edge')) col.ring(l, 0, false); trees.list.forEach((l, k) => l.forEach(p => col.circ(p[0], p[1], k === 3 ? .55 : .24 * p[4])));
+  const lamps = rows('lamps'), bikes = rows('bikes'), ben = rows('benches'); lamps.forEach(p => col.circ(p[0], p[1], .12)); ben.forEach(p => col.circ(p[0], p[1], .5));
+  const sc = [new Scatter(lamps.map(p => [p[0], p[1], 0, p[2], 1]), [{ g: lamp(2), far: 40, cap: 200 }, { g: lamp(1), far: 260, cap: 1661 }], small), new Scatter(bikes.map((p, i) => [p[0], p[1], 0, p[2] + (p[3] - .5) * .12, i % 5 ? 1 : .94]), [{ g: wholeBike(1, true), far: 60, cap: 1500 }], small), new Scatter(ben.map(p => [p[0], p[1], 0, p[2] + Math.PI / 2, 1]), [{ g: bench(), far: 110, cap: 281 }], small), new Scatter(ex.ac.map(p => [p[0], p[1], p[2], p[3], 1]), [{ g: acUnit(), far: 120 * t.tq, cap: 2500 }], small), new Scatter(ben.filter((_, i) => i % 2 === 0).map(p => [p[0] + Math.cos(p[2] + 1.57) * 1.9, p[1] + Math.sin(p[2] + 1.57) * 1.9, 0, p[2] + Math.PI / 2, 1]), [{ g: bin(), far: 90, cap: 150 }], small)];
+  progress(.92, '放水入池'); await tick(); const water = new Water(G); water.on = t.refl > 0; water.mat.uniforms.ice.value = sky.cur === 'snow' ? 1 : 0; const near = new Near(small, trees.tex, t.g, t.l);
+  const mk = U.uMask.value.image, isGrass = (x: number, y: number) => { const [x0, y0] = world.mask, i = (Math.floor(y - y0) * mk.width + Math.floor(x - x0)) * 4; return mk.data[i + 2] > 128; }; const inp = new Input(canvas), rider = new Rider(scene, col, isGrass), au = new Audio_(), map = new MiniMap(); const P0 = (Q.get('p') ?? '-9.3,-9.8,0.1').split(',').map(Number); rider.place(P0[0], P0[1], P0[2] ?? 0);
+  const setExpo = () => { const e = { dusk: [1.0, .0003, .025, 1, 1.05, 1, .93], morning: [1.0, .0002, .02, .7, 1, 1, 1.01], snow: [1.05, .0009, .012, 0, .98, 1, 1.03] }[sky.cur]; post.u.expo.value = e[0]; post.u.fog.value.set(e[1], e[2], e[3], 1); post.u.warm.value.set(e[4], e[5], e[6]); }; setExpo();
+  const setTime = async (k: PK) => { await sky.set(k); trees.setSeason(PRE[k].season); trees.update(rider.x, rider.y, true); water.mat.uniforms.ice.value = k === 'snow' ? 1 : 0; setExpo(); post.first = true; };
+  let rs = 1; const resize = () => { const d = Math.min(devicePixelRatio, t.dpr) * rs, w = Math.max(2, innerWidth * d | 0), h = Math.max(2, innerHeight * d | 0); r.setSize(w, h, false); post.size(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
+  // 菜单
+  const mn = $('#mn'); const btn = (s: string, f: (b: HTMLButtonElement) => void, on = false) => { const b = document.createElement('button'); b.textContent = s; if (on) b.classList.add('on'); b.onclick = () => { f(b); b.blur(); }; mn.append(b); return b; }; const tb = (['dusk', 'morning', 'snow'] as PK[]).map(k => btn({ dusk: '傍晚', morning: '上午', snow: '雪天' }[k], async b => { tb.forEach(q => q.classList.toggle('on', q === b)); await setTime(k); }, k === sky.cur)); (Object.keys(TIER) as TK[]).forEach(k => btn(TIER[k].name, () => { store.set('q', k); location.hash = ''; location.reload(); }, k === tk)); const sb = btn('声音 开', () => { au.set(!au.on); sb.textContent = au.on ? '声音 开' : '声音 关'; if (au.on) au.start(); });
+  inp.hit = { KeyR: () => rider.reset(), KeyC: () => { rider.first = !rider.first; rider.snap = true; }, KeyF: () => au.bell(), KeyM: () => map.toggle(rider.x, rider.y), F3: () => { const e = $('#f3'); e.style.display = e.style.display === 'block' ? 'none' : 'block'; } }; for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => au.start(), { once: true }); { const j = $('#js'), k = j.querySelector('i')!; const mv = (e: PointerEvent) => { const b = j.getBoundingClientRect(); let x = (e.clientX - b.left - 65) / 50, y = -(e.clientY - b.top - 65) / 50; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } inp.jx = Math.abs(x) < .12 ? 0 : x; inp.jy = y; k.style.transform = `translate(${x * 40}px,${-y * 40}px)`; }; j.addEventListener('pointerdown', e => { j.setPointerCapture(e.pointerId); mv(e); }); j.addEventListener('pointermove', e => { if (j.hasPointerCapture(e.pointerId)) mv(e); }); const off = () => { inp.jx = inp.jy = 0; k.style.transform = ''; }; j.addEventListener('pointerup', off); j.addEventListener('pointercancel', off); $('#tb').addEventListener('pointerdown', e => { const q = (e.target as HTMLElement).dataset.k; if (q === 'bell') au.bell(); if (q === 'brake') inp.k.add('Space'); }); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) $('#tb').addEventListener(e, () => inp.k.delete('Space')); }
+  let info = { calls: 0, tris: 0 }, fps = 60, ft = 0, n = 0, last = performance.now(), lx = 1e9, ly = 1e9, warm = 0; const shot: { p?: THREE.Vector3; l?: THREE.Vector3; fov?: number } = {}; const sh = (sky.sun as any).shadow as SunShadow; void Sun;
+  const frame = (dt: number, manual = false) => {
+    if (!manual) { rider.update(dt, inp); } rider.camera(cam, dt, inp); if (shot.p) { cam.position.copy(shot.p); cam.up.set(0, 1, 0); cam.lookAt(shot.l!); if (cam.fov !== shot.fov) { cam.fov = shot.fov!; cam.updateProjectionMatrix(); } } cam.updateMatrixWorld(); U.uTime.value += dt; const cx = cam.position.x, cy = -cam.position.z; trees.update(cx, cy); if (Math.hypot(cx - lx, cy - ly) > 3) { lx = cx; ly = cy; sc.forEach(s => s.update(cx, cy)); } near.update(cx, cy); near.g.visible &&= t.g > 0;
+    r.info.reset(); if (warm > 0) water.render(r, scene, cam, post.w * t.refl | 0, post.h * t.refl | 0, sky.sun, [small]); warm++; const c0 = r.info.render.calls; void c0; info = post.render(scene, cam, sh, dt); au.update(dt, rider.v, rider.onGrass, rider.pedaling, sky.cur === 'snow'); if (rider.hit === .6) au.thud();
+  };
+  const f3 = $('#f3'); let f3t = '', slow = 0; const loop = () => { requestAnimationFrame(loop); if ((window as any).__pause) return; const now = performance.now(), dt = Math.min(.05, (now - last) / 1000), raw = (now - last) / 1000; last = now; frame(dt); ft += raw; n++; if (ft > .5) { fps = n / ft; ft = n = 0; $('#sp b').textContent = String(Math.round(Math.abs(rider.v) * 3.6)); const rn = roadName(rider.x, rider.y); $('#rn').textContent = rn || '清华园'; if (auto && !document.hidden) { slow = fps < 28 ? slow + 1 : 0; if (slow > 5 && rs > .55) { rs *= .85; slow = 0; resize(); } }
+        f3t = `帧率 ${fps.toFixed(0)}\n画质 ${t.name}  分辨率 ${post.w}×${post.h}\ndraw call ${info.calls}\n三角形 ${(info.tris / 1e4).toFixed(1)} 万\n几何 ${r.info.memory.geometries}  贴图 ${r.info.memory.textures}\n位置 ${rider.x.toFixed(1)}, ${rider.y.toFixed(1)}  朝向 ${rider.a.toFixed(2)}\n时段 ${PRE[sky.cur].name}\n显卡 ${gpu.slice(0, 60)}`; if (f3.style.display === 'block') { f3.textContent = f3t + '\n'; const b = document.createElement('button'); b.textContent = '复制信息'; b.onclick = () => { const a = document.createElement('textarea'); a.value = f3t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); b.textContent = '已复制'; }; f3.append(b); } } map.draw(rider.x, rider.y, rider.a); };
+  Object.assign(window as any, { __g: { THREE, scene, cam, r, post, rider, sky, trees, water, inp, col, U, world, setTime, shot, frame, sc, near, small, G, info: () => info, look(x: number, y: number, z: number, tx: number, ty: number, tz: number, fov = 55) { shot.p = new THREE.Vector3(x, z, -y); shot.l = new THREE.Vector3(tx, tz, -ty); shot.fov = fov; } } }); void pixels;
+  progress(1, '出发'); if (Q.has('pause')) (window as any).__pause = true; else { frame(.016); } $('#ld').style.opacity = '0'; setTimeout(() => $('#ld').remove(), 900); setTimeout(() => $('#hp').style.opacity = '0', 12000); (window as any).__ready = { ms: Math.round(performance.now() - T0), tier: tk, gpu }; loop();
 }
-r.render(s, cam);
-(window as any).__ready = { calls: r.info.render.calls, triangles: r.info.render.triangles };
+boot().catch(e => { console.error(e); progress(0, '载入出错：' + (e?.message ?? e)); });

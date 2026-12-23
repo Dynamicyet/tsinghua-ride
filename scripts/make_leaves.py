@@ -35,7 +35,7 @@ def twig(leaves,n,sc,branches=7,stem=(70,58,48,255),droop=0,size=(.5,.98),spread
             q=(x+math.sin(an)*L*i/7,y-math.cos(an)*L*i/7+droop*(i/7)**2*S*.1);d.line([pr,q],fill=stem,width=max(2,7-i));pr=q
             sp.append((q,math.degrees(-an)))
     for i in range(n):
-        (x,y),a=rnd.choice(sp);t=i/n;l=rnd.choice(leaves);br=(.52+.55*t)*rnd.uniform(.88,1.1);paste(cv,l,x+rnd.gauss(0,8),y+rnd.gauss(0,8),a+rnd.uniform(-spread,spread)*1.5,sc*rnd.uniform(*size)*1.25,br)
+        (x,y),a=rnd.choice(sp);t=i/n;l=rnd.choice(leaves);br=(.52+.55*t)*rnd.uniform(.88,1.1);paste(cv,l,x+rnd.gauss(0,15),y+rnd.gauss(0,15),a+rnd.uniform(-spread,spread)*1.5,sc*rnd.uniform(*size)*1.25,br)
     return cv
 def spray(n,L,w,cedar=False):
     cv=Image.new('RGBA',(S,S));d=ImageDraw.Draw(cv);seg=[]
@@ -76,7 +76,7 @@ for _ in range(5):  # 国槐：羽状复叶
         y=300-i*40
         for sd in(-1,1):paste(c,lf,95,y,-sd*rnd.uniform(55,72),rnd.uniform(.85,1.05),rnd.uniform(.8,1.12))
     paste(c,lf,95,35,0,.5,1);soph.append(c)
-T=[twig(gk,150,.85,9),twig(soph,75,.78,8),twig(pl,130,120/pl[0].height,9,size=(.6,1.05)),spray(5200,30,9),spray(2100,34,3,True),willow(),twig(mp,95,150/max(x.height for x in mp),8,size=(.6,1.05))]
+T=[twig(gk,430,.44,13),twig(soph,210,.46,12),twig(pl,360,64/pl[0].height,13,size=(.6,1.05)),spray(5200,30,9),spray(2100,34,3,True),willow(),twig(mp,300,84/max(x.height for x in mp),12,size=(.6,1.05))]
 lit=Image.new('RGBA',(S,S))  # 单片落叶 4x4
 bank=[gk[i] for i in range(8)]+[pl[i%len(pl)] for i in range(4)]+[mp[i%len(mp)] for i in range(4)]
 for i,l in enumerate(bank):
