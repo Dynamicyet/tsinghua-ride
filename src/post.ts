@@ -68,7 +68,7 @@ export class Post {
     M('out', `uniform sampler2D tC; uniform vec2 px; uniform float frame; in vec2 uv0; float L( vec2 k ) { return texture( tC, uv0 + k * px ).a; }
       void main() { vec4 m = texture( tC, uv0 ); float n = L( vec2( 0, 1 ) ), s = L( vec2( 0, -1 ) ), e = L( vec2( 1, 0 ) ), w = L( vec2( -1, 0 ) ), hi = max( m.a, max( max( n, s ), max( e, w ) ) ), lo = min( m.a, min( min( n, s ), min( e, w ) ) ), rg = hi - lo; vec3 c = m.rgb;
         if ( rg > max( 0.05, hi * 0.11 ) ) { float nw = L( vec2( -1, 1 ) ), ne = L( vec2( 1 ) ), sw = L( vec2( -1 ) ), se = L( vec2( 1, -1 ) ); vec2 d = vec2( - ( ( nw + ne ) - ( sw + se ) ), ( nw + sw ) - ( ne + se ) ); float rd = max( ( nw + ne + sw + se ) * 0.03125, 0.0078 ), k = 1.0 / ( min( abs( d.x ), abs( d.y ) ) + rd ); d = clamp( d * k, -8.0, 8.0 ) * px; vec3 a = 0.5 * ( texture( tC, uv0 - d / 6.0 ).rgb + texture( tC, uv0 + d / 6.0 ).rgb ), b = a * 0.5 + 0.25 * ( texture( tC, uv0 - d * 0.5 ).rgb + texture( tC, uv0 + d * 0.5 ).rgb ); float lb = dot( b, vec3( 0.299, 0.587, 0.114 ) ); c = lb < lo || lb > hi ? a : b; }
-        else c += ( m.a * 4.0 - n - s - e - w ) * 0.15;
+        else c += ( m.a * 4.0 - n - s - e - w ) * 0.11;
         vec2 q = uv0 - 0.5; c *= 1.0 - 0.24 * smoothstep( 0.15, 0.8, dot( q, q ) * 1.5 ); c += ( fract( 52.98 * fract( dot( gl_FragCoord.xy, vec2( 0.0671, 0.00584 ) ) ) ) - 0.5 ) / 255.0; o = vec4( c, 1.0 ); }`);
     for (let i = 0; i < 2; i++) this.ex.push(new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false }));
   }

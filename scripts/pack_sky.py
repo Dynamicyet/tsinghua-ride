@@ -17,10 +17,14 @@ for k,p in PRESETS.items():
     az=(np.arange(W)+.5)/W*2*math.pi;e=np.radians(LO+(np.arange(H)+.5)/H*(90-LO));AZ,E=np.meshgrid(az,e)
     da=AZ-math.radians(p['az']);# 以太阳方位为 x 轴的局部坐标，绕水平轴反向倾斜
     x=np.cos(E)*np.cos(da);yy=np.cos(E)*np.sin(da);z=np.sin(E);t=math.radians(p['tilt']);x2=x*math.cos(t)+z*math.sin(t);z2=-x*math.sin(t)+z*math.cos(t)
-    E2=np.arcsin(np.clip(z2,-1,1));A2=np.arctan2(yy,x2)+saz
+    E2=np.arcsin(np.clip(z2,-1,1));A2=np.arctan2(yy,x2)*(-1 if p.get('flip') else 1)+saz
     if p.get('raise'):  # 只竖向拉伸低空，把太阳从 a° 抬到 b°，地平线保持水平
         A0,B0=p['raise'];d=np.degrees(E2);E2=np.radians(np.interp(d,[-90,0,B0,B0+14,90],[-90,0,A0,A0+12.6,90]))
     c=[(E2/math.pi+.5)*h-.5,(A2/(2*math.pi)%1)*w-.5];o=np.stack([map_coordinates(a[...,i],c,order=1,mode='grid-wrap') for i in range(3)],-1)
+    if p.get('crisp'):  # 云的边缘与层次锐化（立方根域）
+        g=np.cbrt(np.maximum(o,0));k2=np.clip((np.degrees(E)-2)/6,0,1)[...,None]
+        for sg_,am in((3,.7),(14,.55),(50,.3)):g=g+k2*am*p['crisp']*np.clip(g-np.stack([gaussian_filter(g[...,i],sg_,mode=('nearest','wrap')) for i in range(3)],-1),-.12*g,.12*g)
+        o=np.maximum(g,0)**3
     if p.get('cloud'):  # 云提亮偏暖，蓝天加饱和
         cl_=np.clip(1-(o[...,2]-o[...,0])/np.maximum(o[...,2],1e-4)*1.9,0,1)[...,None];cl_=cl_*np.clip((np.degrees(E)-1)/5,0,1)[...,None];l0=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];m0=np.percentile(l0[cl_>.6],70);lk=np.clip((m0/np.maximum(l0,1e-4))**.62,.6,3.2);o=o*(1-cl_+cl_*lk*np.array(p['cloud'],np.float32));lu=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];o=np.maximum(lu+(o-lu)*(1+.25*(1-cl_)),0)
     if p.get('warm'):  # 傍晚低空偏金色
@@ -39,7 +43,7 @@ for k,p in PRESETS.items():
           ed=np.degrees(E)[...,None];r8=int((9.5-LO)/(90-LO)*H);bl=np.clip((9.5-ed)/6,0,1);bl=bl*bl*(3-2*bl);o=o*(1-bl)+gaussian_filter(o[r8],(30,0),mode='wrap')[None]*(1+.10*np.clip(9.5-ed,0,10)/9.5)*bl  # 地平线附近用 9.5° 的亮度延伸，去掉倾斜造成的脏带
         L0=S/math.pi*.30;cc=L0*(.42+1.9*np.exp((cs-1)*9)+.6*np.clip(cs,0,1)**4)[...,None]+o*.55;a_=np.clip(dn,0,.9)[...,None];o=(o*(1-a_*.72)+cc*a_).astype(np.float32)
     mx=float(o.max());enc=np.clip(o/mx,0,1)**(1/3)
-    Image.fromarray((enc[::-1]*255+.5).astype(np.uint8)).save(f'assets/sky/{k}.avif',quality=72,subsampling='4:4:4',speed=5)
+    Image.fromarray((enc[::-1]*255+.5).astype(np.uint8)).save(f'assets/sky/{k}.avif',quality=90,subsampling='4:4:4',speed=5)
     ev=e[:,None];d=np.cos(ev)*(math.radians(90-LO)/H)*(2*math.pi/W);up=ev[:,0]>0
     Ez=(o*(d*np.sin(ev))[...,None])[up].sum((0,1));z8=o[(e>math.radians(45))].mean((0,1));hz=o[(e>0)&(e<math.radians(20))].mean((0,1))
     se=math.radians(p['raise'][1]) if p.get('raise') else sel+t;sa=math.radians(p['az']);out[k]={'name':p['name'],'season':p['season'],'scale':mx,'lo':LO,'sunDir':[math.sin(sa)*math.cos(se),math.cos(sa)*math.cos(se),math.sin(se)],'sunE':[float(v) for v in S],'skyE':[float(v) for v in Ez],'Lz':[float(v) for v in z8],'Lh':[float(v) for v in hz],'elev':math.degrees(se)}

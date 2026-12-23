@@ -161,14 +161,41 @@ def chall(h,x0,x1,y0,y1,front=(-1,),bays=5,z0=.45,eh=3.6,rise=2.5,plaque=None,gb
                         pts=[(q+(-1 if sg>0 else 1)*r*math.cos(t),z0+zz+r*.8*math.sin(t)) for t in np.linspace(0,2*math.pi,14,endpoint=False)];h.plane((0,yw+sg*.02,0),(1 if sg<0 else -1,0,0),(0,0,1),[(a if sg<0 else -a,b) for a,b in pts],[],GOLD)
         for k in range(bays+1):cx=x0+.15+bw*k;h.box(cx-.13,cx+.13,yw-.14,yw+.14,z0,z0+eh,RC)
         if plaque and plaque[1]==sg:
-            y=yf+sg*.12;c=(x0+x1)/2;s=1 if sg<0 else -1;n=len(plaque[0]);w=n*.33+.25;h.box(c-w,c+w,min(y,y-sg*.1),max(y,y-sg*.1),z0+eh-.55,z0+eh+.45,mat('blank',(.72,.66,.5),False),True);h.mould([(c-w,min(y,y-sg*.1)),(c+w,min(y,y-sg*.1)),(c+w,max(y,y-sg*.1)),(c-w,max(y,y-sg*.1))],[(.05,z0+eh-.6),(.05,z0+eh-.55),(0,z0+eh-.55)],WOODR);h.text(plaque[0],(c-s*(n-1)*.31,y,z0+eh-.06),(s,0,0),(0,0,1),.6,BLACK,1.03,d=.01)
+            y=yf+sg*.34;c=(x0+x1)/2;s=1 if sg<0 else -1;n=len(plaque[0]);w=n*.33+.25;h.box(c-w,c+w,min(y,y-sg*.1),max(y,y-sg*.1),z0+eh-1.4,z0+eh-.46,mat('blank',(.72,.66,.5),False),True);h.mould([(c-w,min(y,y-sg*.1)),(c+w,min(y,y-sg*.1)),(c+w,max(y,y-sg*.1)),(c-w,max(y,y-sg*.1))],[(.05,z0+eh-1.46),(.05,z0+eh-1.4),(0,z0+eh-1.4)],WOODR);h.text(plaque[0],(c-s*(n-1)*.31,y,z0+eh-.93),(s,0,0),(0,0,1),.6,BLACK,1.03,d=.01)
     croof(h,x0,x1,y0,y1,z0+eh+.12,rise,over=over,wall=gb,seg=4 if lite else 7,raft=not lite)
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+def lion_mesh(sgn):
+    """蹲坐石狮：椭球/胶囊平滑融合成一整块石雕，再取等值面（形体按常见石狮估计，非实测）"""
+    from skimage.measure import marching_cubes
+    d=.028;gx,gy,gz=np.mgrid[-.5:.5:d,-.75:.65:d,-.03:1.55:d];P=np.stack([gx,gy,gz],-1).astype(np.float32);F=np.full(gx.shape,9.,np.float32)
+    def el(c,r):q=(P-np.array(c,np.float32))/np.array(r,np.float32);n=np.linalg.norm(q,axis=-1);return(n-1)*min(r)
+    def cap(a,b,r):a,b=np.array(a,np.float32),np.array(b,np.float32);t=np.clip(((P-a)@(b-a))/((b-a)@(b-a)),0,1)[...,None];return np.linalg.norm(P-a-t*(b-a),axis=-1)-r
+    def U(D,k=.05):nonlocal F;h=np.clip(.5+.5*(F-D)/k,0,1);F=F*(1-h)+D*h-k*h*(1-h)
+    U(el((0,.22,.32),(.30,.33,.32)));U(el((0,-.0,.62),(.25,.25,.42)),.1);U(el((0,-.2,.70),(.22,.17,.25)),.08);U(el((0,-.20,1.16),(.25,.25,.24)),.07)
+    U(el((0,-.42,1.11),(.165,.15,.10)),.04);U(el((0,-.41,.985),(.13,.12,.05)),.03);U(el((0,-.565,1.165),(.06,.04,.038)),.02)
+    for s in(-1,1):
+        U(el((s*.105,-.40,1.275),(.085,.07,.045)),.02);U(el((s*.10,-.44,1.215),(.036,.03,.034)),.006);U(el((s*.235,-.13,1.27),(.045,.075,.095)),.02);U(el((s*.10,-.53,1.09),(.07,.05,.05)),.02)
+        U(cap((s*.165,-.31,.08),(s*.17,-.20,.62),.082),.05);U(el((s*.165,-.39,.06),(.10,.13,.075)),.03);U(el((s*.255,.12,.25),(.13,.27,.25)),.04);U(el((s*.27,-.14,.055),(.085,.15,.06)),.03)
+        for j in(-1,0,1):U(el((s*.165+j*.055,-.50,.045),(.033,.045,.04)),.012);U(el((s*.27+j*.048,-.28,.04),(.028,.04,.036)),.012)
+    for r in range(5):  # 鬃毛螺髻
+        z=1.36-r*.115;R=(.17,.245,.265,.26,.24)[r];n=(5,8,9,9,8)[r]
+        for i in range(n):t=math.radians(-28+(236)*(i+.5*(r%2))/(n-.5));U(el((R*math.cos(t),-.13+R*.95*math.sin(t),z),(.062,.062,.058)),.008)
+    U(el((0,-.395,.86),(.048,.045,.05)),.008);U(el((0,.50,.55),(.09,.08,.26)),.03)
+    F=np.maximum(F,-el((0,-.50,1.037),(.13,.13,.02)));U(np.linalg.norm(P-np.array((sgn*.165,-.46,.10),np.float32),axis=-1)-.105,.01)
+    v,t,n,_=marching_cubes(F,0,spacing=(d,)*3);v=v+np.array([-.5,-.75,-.03]);n=-n if ((v-v.mean(0))*n).sum()<0 else n
+    e1=v[t[:,1]]-v[t[:,0]];e2=v[t[:,2]]-v[t[:,0]];fn=np.cross(e1,e2);fl=(fn*n[t[:,0]]).sum(1)<0;t=t.copy();t[fl]=t[fl][:,::-1];fn[fl]*=-1
+    return v,n,t,fn
 def lion(h,x,y,s=1):
-    M=tint(GRAN,1.05,1.04,1.0);h.box(x-.55,x+.55,y-.75,y+.75,0,.25,M);h.box(x-.45,x+.45,y-.62,y+.62,.25,.8,M);h.box(x-.52,x+.52,y-.7,y+.7,.8,.9,M,True)
-    B=lambda cx,cy,cz,rx,rz,n=12:h.rev(cx,cy,[(rx*math.cos(t),cz+rz*math.sin(t)) for t in np.linspace(-math.pi/2,math.pi/2,9)],M,n)
-    B(x,y+.18,1.2,.36,.36);B(x,y+.0,1.55,.32,.42);B(x,y-.18,2.0,.33,.34);B(x,y-.42,1.95,.19,.17)
-    for i in range(9):t=i*.7;B(x+.27*math.cos(t),y-.05+.2*math.sin(t),2.02+.09*math.cos(i*2.1),.1,.11,7)
-    for sx in(-1,1):h.rev(x+sx*.2,y-.42,[(.1,.9),(.085,1.2),(.1,1.6)],M,9);B(x+sx*.2,y-.5,.97,.13,.09);B(x+sx*.26,y+.35,1.0,.18,.2)
+    M=tint(GRAN,1.05,1.04,1.0);h.box(x-.62,x+.62,y-.85,y+.80,0,.22,M);h.box(x-.52,x+.52,y-.74,y+.70,.22,.82,M);h.box(x-.60,x+.60,y-.82,y+.78,.82,.95,M,True)
+    v,n,t,fn=lion_mesh(s);v=v*1.08+np.array([x,y,.95]);ax=np.abs(fn).argmax(1)
+    for a in range(3):
+        for sg in(-1,1):
+            q=t[(ax==a)&(np.sign(fn[np.arange(len(fn)),ax])==sg)]
+            if not len(q):continue
+            g=coo_matrix((np.ones(len(q)*2),(np.r_[q[:,0],q[:,1]],np.r_[q[:,1],q[:,2]])),shape=(len(v),len(v)));lb=connected_components(g,False)[1][q[:,0]]
+            for L in np.unique(lb):
+                u,inv=np.unique(q[lb==L],return_inverse=True);p=v[u];o=[i for i in range(3) if i!=a];a2=p[:,o]-p[:,o].min(0)+.02;c=h.chart(float(a2[:,0].max())+.02,float(a2[:,1].max())+.02);h.add(p,n[u],p[:,o],a2,c,inv.reshape(-1,3),M)
 def gongzi():
     h=H('gongzi',-120.1,224.2,183.9,res=2048);h.wallh=0
     chall(h,-13.2,13.2,-15.4,-5.0,(-1,1),7,eh=3.7,rise=3.1);chall(h,-13.6,13.6,4.4,14.6,(-1,1),7,eh=3.7,rise=3.1,plaque=('華清木水',1));h.box(-3.4,3.4,-5.0,4.4,0,.45,GRAN);
@@ -181,7 +208,7 @@ def gongzi():
         (46.7,-41,17.5,6.8,-82,(-1,),5),(36,-49.3,15.4,6.6,7.5,(-1,1),5),(39.5,-65.8,26,6.4,7.5,(1,),7),(-83.5,-31,19.6,8.4,9,(-1,),5)):
         h.X=(math.radians(an),cx,cy);chall(h,-L/2,L/2,-D_/2,D_/2,fr,nb,z0=.3,eh=3.05,rise=D_*.29,porch=.9,over=.75,lite=True);h.rect(-L/2-.5,L/2+.5,-D_/2-.6,D_/2+.6)
     an=7.4;h.X=(math.radians(an),9.45,-70.8);chall(h,-15.4,15.4,-4.6,4.6,(-1,1),7,z0=.35,eh=3.5,rise=2.7,plaque=('園華清',-1),porch=1.6)
-    for s in(-1,1):lion(h,s*4.0,-7.6);h.rect(s*4.0-.55,s*4.0+.55,-8.4,-6.8)
+    for s in(-1,1):lion(h,s*4.0,-7.6,s);h.rect(s*4.0-.55,s*4.0+.55,-8.4,-6.8)
     h.rect(-15.9,15.9,-5.3,5.3);h.X=None
     h.rect(-14,14,-16.3,-4.1);h.rect(-3.4,3.4,-5,5);h.rect(-14.3,14.3,3.5,15.5);return h
 def guyue():
