@@ -11,12 +11,21 @@ for k,p in PRESETS.items():
     m=np.unravel_index(gaussian_filter(y,3,mode='wrap').argmax(),y.shape);sel=el[m[0]];saz=(m[1]+.5)/w*2*math.pi
     lim=np.percentile(y[h//2:],99)*1.5;cl=np.minimum(1,lim/np.maximum(y,1e-6))[...,None];S=((a*(1-cl))*dw[...,None])[h//2:].sum((0,1));a=a*cl
     if S.sum()<1:S=np.zeros(3)
+    sel_=math.radians(p['raise'][1]) if p.get('raise') else sel+math.radians(p['tilt'])
+    S=S*np.array(p.get('sun',(1,1,1)))
     # 输出像素：列=方位(正北顺时针 0..360)，行=自下而上
     az=(np.arange(W)+.5)/W*2*math.pi;e=np.radians(LO+(np.arange(H)+.5)/H*(90-LO));AZ,E=np.meshgrid(az,e)
     da=AZ-math.radians(p['az']);# 以太阳方位为 x 轴的局部坐标，绕水平轴反向倾斜
     x=np.cos(E)*np.cos(da);yy=np.cos(E)*np.sin(da);z=np.sin(E);t=math.radians(p['tilt']);x2=x*math.cos(t)+z*math.sin(t);z2=-x*math.sin(t)+z*math.cos(t)
     E2=np.arcsin(np.clip(z2,-1,1));A2=np.arctan2(yy,x2)+saz
+    if p.get('raise'):  # 只竖向拉伸低空，把太阳从 a° 抬到 b°，地平线保持水平
+        A0,B0=p['raise'];d=np.degrees(E2);E2=np.radians(np.interp(d,[-90,0,B0,B0+14,90],[-90,0,A0,A0+12.6,90]))
     c=[(E2/math.pi+.5)*h-.5,(A2/(2*math.pi)%1)*w-.5];o=np.stack([map_coordinates(a[...,i],c,order=1,mode='grid-wrap') for i in range(3)],-1)
+    if p.get('cloud'):  # 云提亮偏暖，蓝天加饱和
+        cl_=np.clip(1-(o[...,2]-o[...,0])/np.maximum(o[...,2],1e-4)*1.9,0,1)[...,None];cl_=cl_*np.clip((np.degrees(E)-1)/5,0,1)[...,None];o=o*(1-cl_+cl_*np.array(p['cloud'],np.float32));lu=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];o=np.maximum(lu+(o-lu)*(1+.25*(1-cl_)),0)
+    if p.get('warm'):  # 傍晚低空偏金色
+        sd=np.array([math.sin(math.radians(p['az']))*math.cos(sel_),math.cos(math.radians(p['az']))*math.cos(sel_),math.sin(sel_)]);cs=np.sin(AZ)*np.cos(E)*sd[0]+np.cos(AZ)*np.cos(E)*sd[1]+np.sin(E)*sd[2]
+        sw=np.clip(cs*.5+.5,0,1)[...,None]**2;w=np.array(p['warm'],np.float32)*sw+np.array(p['anti'],np.float32)*(1-sw);lu=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];k1=np.exp(-np.maximum(np.sin(E),0)*7.0)[...,None]*(.42+.45*sw);o=o*(1-k1)+lu*w*k1
     if p.get('cirrus'):  # 薄卷云 + 低空暖色（HDRI 原片是晴空，云为程序生成）
         rng=np.random.default_rng(p.get('seed',4));th=np.maximum(np.sin(E),.02);R0=1/(th+.055);X=R0*np.cos(E)*np.cos(AZ-.6);Y=R0*np.cos(E)*np.sin(AZ-.6)
         def noise(u,v,n=512):
@@ -25,14 +34,14 @@ for k,p in PRESETS.items():
             return map_coordinates(noise.g,[v%n,u%n],order=1,mode='grid-wrap')
         wx=sum(noise(X*f*7+31*i,Y*f*7+17*i)/f for i,f in enumerate((1,2,4)))*.35;f1=sum(noise(X*fr*3.2+wx*3*fr**.5+i*53,Y*fr*15+wx*7*fr**.5+i*91)/fr**.85 for i,fr in enumerate((1,2.03,4.1,8.2,16.5,33)))
         big=sum(noise(X*fr*2.6+i*11+200,Y*fr*4.2+i*23+90)/fr for i,fr in enumerate((1,2,4)));dn=np.clip((big*.62+f1*.36-p['cirrus'][0])*.55,0,1)**1.25*np.clip((np.sin(E)-.015)/.16,0,1)*p['cirrus'][1]
-        sd=np.array([math.sin(math.radians(p['az']))*math.cos(sel+t),math.cos(math.radians(p['az']))*math.cos(sel+t),math.sin(sel+t)]);cs=np.sin(AZ)*np.cos(E)*sd[0]+np.cos(AZ)*np.cos(E)*sd[1]+np.sin(E)*sd[2]
-        ed=np.degrees(E)[...,None];r8=int((9.5-LO)/(90-LO)*H);bl=np.clip((9.5-ed)/6,0,1);bl=bl*bl*(3-2*bl);o=o*(1-bl)+gaussian_filter(o[r8],(30,0),mode='wrap')[None]*(1+.10*np.clip(9.5-ed,0,10)/9.5)*bl  # 地平线附近用 9.5° 的亮度延伸，去掉倾斜造成的脏带
-        sw=np.clip(cs*.5+.5,0,1)[...,None]**2;w=np.array(p['warm'],np.float32)*sw+np.array(p['anti'],np.float32)*(1-sw);lu=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];k1=np.exp(-np.maximum(np.sin(E),0)*6.0)[...,None]*(.5+.42*sw);o=o*(1-k1)+lu*w*k1
+        sd=np.array([math.sin(math.radians(p['az']))*math.cos(sel_),math.cos(math.radians(p['az']))*math.cos(sel_),math.sin(sel_)]);cs=np.sin(AZ)*np.cos(E)*sd[0]+np.cos(AZ)*np.cos(E)*sd[1]+np.sin(E)*sd[2]
+        if p.get('low'):
+          ed=np.degrees(E)[...,None];r8=int((9.5-LO)/(90-LO)*H);bl=np.clip((9.5-ed)/6,0,1);bl=bl*bl*(3-2*bl);o=o*(1-bl)+gaussian_filter(o[r8],(30,0),mode='wrap')[None]*(1+.10*np.clip(9.5-ed,0,10)/9.5)*bl  # 地平线附近用 9.5° 的亮度延伸，去掉倾斜造成的脏带
         L0=S/math.pi*.30;cc=L0*(.42+1.9*np.exp((cs-1)*9)+.6*np.clip(cs,0,1)**4)[...,None]+o*.55;a_=np.clip(dn,0,.9)[...,None];o=(o*(1-a_*.72)+cc*a_).astype(np.float32)
     mx=float(o.max());enc=np.clip(o/mx,0,1)**(1/3)
     Image.fromarray((enc[::-1]*255+.5).astype(np.uint8)).save(f'assets/sky/{k}.avif',quality=72,subsampling='4:4:4',speed=5)
     ev=e[:,None];d=np.cos(ev)*(math.radians(90-LO)/H)*(2*math.pi/W);up=ev[:,0]>0
     Ez=(o*(d*np.sin(ev))[...,None])[up].sum((0,1));z8=o[(e>math.radians(45))].mean((0,1));hz=o[(e>0)&(e<math.radians(20))].mean((0,1))
-    se=sel+t;sa=math.radians(p['az']);out[k]={'name':p['name'],'season':p['season'],'scale':mx,'lo':LO,'sunDir':[math.sin(sa)*math.cos(se),math.cos(sa)*math.cos(se),math.sin(se)],'sunE':[float(v) for v in S],'skyE':[float(v) for v in Ez],'Lz':[float(v) for v in z8],'Lh':[float(v) for v in hz],'elev':math.degrees(se)}
+    se=math.radians(p['raise'][1]) if p.get('raise') else sel+t;sa=math.radians(p['az']);out[k]={'name':p['name'],'season':p['season'],'scale':mx,'lo':LO,'sunDir':[math.sin(sa)*math.cos(se),math.cos(sa)*math.cos(se),math.sin(se)],'sunE':[float(v) for v in S],'skyE':[float(v) for v in Ez],'Lz':[float(v) for v in z8],'Lh':[float(v) for v in hz],'elev':math.degrees(se)}
     print(k,'仰角%.1f'%math.degrees(se),'太阳',S.round(2),'天空',Ez.round(2),os.path.getsize(f'assets/sky/{k}.avif')>>10,'KB',flush=True)
 json.dump(out,open('assets/presets.json','w'),ensure_ascii=False,indent=1)

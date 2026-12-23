@@ -1,5 +1,5 @@
 import bpy,glob,numpy as np,math
-for f in sorted(glob.glob('data/cache/raw/*.hdr')):
+for f in sorted(([f"data/cache/raw/{n}.hdr" for n in __import__("sys").argv[1:]] or glob.glob("data/cache/raw/*.hdr"))):
     i=bpy.data.images.load(f'{__import__("os").path.abspath(f)}');w,h=i.size;a=np.empty(w*h*4,np.float32);i.pixels.foreach_get(a);a=a.reshape(h,w,4)[...,:3]
     np.save(f[:-4]+'.npy',a.astype(np.float16) if a.max()<6e4 else a);y=a@np.array([.2126,.7152,.0722]);k=np.unravel_index(y.argmax(),y.shape);el=(k[0]+.5)/h*180-90
     th=np.radians((np.arange(h)+.5)/h*180-90);dw=(np.cos(th)*(math.pi/h)*(2*math.pi/w))[:,None];up=th>0

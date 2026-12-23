@@ -64,6 +64,24 @@ def willow():
             for sd in(-1,1):
                 if rnd.random()<.8:paste(cv,ls[rnd.randrange(3)],q[0],q[1],180+sd*rnd.uniform(14,42),rnd.uniform(.55,.95),rnd.uniform(.65,1.1))
     return cv
+def cluster(leaves,n,sz,twigs=6,squash=(.5,1.)):
+    """一小簇能看清单片的叶子：铺满方格但留缝透光；每片按随机朝向压扁"""
+    cv=Image.new('RGBA',(S,S));d=ImageDraw.Draw(cv);C=(S/2,S*.56);tips=[];stem=(64,52,42,255)
+    d.line([(S/2,S),(S/2+10,S*.75),C],fill=stem,width=9)
+    for i in range(twigs):
+        a=-math.pi/2+(i-(twigs-1)/2)*(math.pi*1.45/twigs)+rnd.uniform(-.2,.2);L=S*rnd.uniform(.30,.44);p=C;m=6
+        for j in range(1,m+1):
+            q=(C[0]+math.cos(a)*L*j/m+rnd.gauss(0,6),C[1]+math.sin(a)*L*j/m*1.02+(j/m)**2*S*.03);d.line([p,q],fill=stem,width=max(2,7-j));tips.append((q,j/m));p=q
+    pts=[]
+    for i in range(4000):
+        if len(pts)>=n:break
+        (x,y),t=rnd.choice(tips);x+=rnd.gauss(0,S*.055);y+=rnd.gauss(0,S*.055);r=sz*.62
+        if not(r<x<S-r and r<y<S-r) or any((x-u)**2+(y-v)**2<(sz*.50)**2 for u,v in pts):continue
+        pts.append((x,y))
+    for i,(x,y) in enumerate(pts):
+        l=rnd.choice(leaves);k=sz/l.height;w,h=max(3,int(l.width*k*rnd.uniform(*squash))),max(3,int(sz*rnd.uniform(.75,1.05)));q=l.resize((w,h),Image.LANCZOS);t=i/len(pts)
+        ang=math.degrees(math.atan2(C[0]-x,C[1]-y))+rnd.gauss(0,48);paste(cv,q,x+math.sin(math.radians(ang))*h*.45,y+math.cos(math.radians(ang))*h*.45,ang,1,(.50+.55*t)*rnd.uniform(.86,1.12))
+    return cv
 def flip(l):return [x.rotate(180) for x in l]
 gk=[ginkgo() for _ in range(8)]
 pl=[x.rotate(-90,expand=True) if x.width>x.height else x for x in cut('LeafSet024')+cut('LeafSet023')]
@@ -76,7 +94,7 @@ for _ in range(5):  # 国槐：羽状复叶
         y=300-i*40
         for sd in(-1,1):paste(c,lf,95,y,-sd*rnd.uniform(55,72),rnd.uniform(.85,1.05),rnd.uniform(.8,1.12))
     paste(c,lf,95,35,0,.5,1);soph.append(c)
-T=[twig(gk,430,.44,13),twig(soph,210,.46,12),twig(pl,360,64/pl[0].height,13,size=(.6,1.05)),spray(5200,30,9),spray(2100,34,3,True),willow(),twig(mp,300,84/max(x.height for x in mp),12,size=(.6,1.05))]
+T=[cluster(gk,46,122),cluster(soph,17,330,7,(.6,1.)),cluster(pl,36,150),spray(5200,30,9),spray(2100,34,3,True),willow(),cluster([x.rotate(180,expand=True) if 0 else x for x in mp],40,150)]
 lit=Image.new('RGBA',(S,S))  # 单片落叶 4x4
 bank=[gk[i] for i in range(8)]+[pl[i%len(pl)] for i in range(4)]+[mp[i%len(mp)] for i in range(4)]
 for i,l in enumerate(bank):

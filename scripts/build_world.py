@@ -175,7 +175,11 @@ SP={'ginkgo':0,'sophora':1,'poplar':2,'cypress':3,'cedar':4,'willow':5,'maple':6
 trees=[];grid=defaultdict(list)
 hard=U([asph.buffer(.7),BU.buffer(2.6),water.buffer(.8),foot.buffer(.45),track,pitch,court.buffer(1),park,plaza,lawn.buffer(1)]);prepare(hard)
 hard2=U([asph.buffer(.35),BU.buffer(2.2),water.buffer(.4),track,pitch,court,GATE,lawn.buffer(.3)]);prepare(hard2);prepare(CAMPUS)
+def fr(E0,N0,face,pts):  # 重点建筑局部坐标 → 校园坐标（与 hero.py 一致）
+    t=math.radians(180-face);c,s_=math.cos(t),math.sin(t);return Polygon([(E0+x*c-y*s_,N0+x*s_+y*c) for x,y in pts])
+CLEAR=U([fr(54.7,140.65,215,[(-9,1),(-14,-26),(14,-26),(9,1)]),box(-11,238,13,282),box(-33,200,-13.5,212),fr(691.5,68.75,178.4,[(-23,0),(-23,-52),(23,-52),(23,0)]),fr(-120.1,224.2,183.9,[(-21.5,-46),(21.5,-46),(21.5,-8),(16,-8),(16,17),(-16,17),(-16,-8),(-21.5,-8)]),fr(-207.4,166.7,184,[(-26,-15),(26,-15),(26,15),(-26,15)]),Point(428.6,68).buffer(46),Point(-50.3,310.5).buffer(7.5),Point((116.3173131-116.3182677)*85394.,(40.0021326-39.9997122)*111035.).buffer(6),fr(957.5,67.4,178.2,[(-82,-14),(82,-14),(82,62),(-82,62)]),fr(683.9,375.9,178,[(-26,-75),(26,-75),(26,-40),(-26,-40)]),Point(14.4,118.7).buffer(6)]);prepare(CLEAR)
 def add(x,y,sp,scale,mind,H=hard):
+    if contains_xy(CLEAR,x,y):return False
     if not contains_xy(CAMPUS,x,y) or contains_xy(H,x,y):return False
     gx,gy=int(x//8),int(y//8)
     for i in(-1,0,1):
@@ -270,7 +274,7 @@ dash=[r['pts'] for r in A if r['cls'] in SIDE and r['w']>=6 and LineString(r['pt
 mx0,my0,mw,mh=-800,-960,1920,2400   # 1 m/像素
 def raster(gs,val=255,sc=1):
     im=Image.new('L',(mw*sc,mh*sc));d=ImageDraw.Draw(im)
-    for q in polys(gs):
+    for q in sorted(polys(gs),key=lambda q:-q.area):
         f=lambda c:[((x-mx0)*sc,(y-my0)*sc) for x,y in c]
         d.polygon(f(q.exterior.coords),fill=val)
         for r in q.interiors:d.polygon(f(r.coords),fill=0)
@@ -284,6 +288,7 @@ for x,y,sp,sc,_ in trees:
     if 0<=i<mw and 0<=j<mh:(gold if sp==0 else oth)[j,i]+=sc*(1 if sp!=5 else .4)
 gold=gaussian_filter(gold,3.2)*62;oth=gaussian_filter(oth,3.8)*70
 gm=raster(U([layers['grass'],layers['lawn']]))
+for n in('asphalt','plaza','foot','walk','parking','pitch','track','court','apron'):gm[raster(layers[n])>0]=0
 Image.fromarray(np.stack([np.clip(gold*200,0,255),np.clip(oth*170,0,255),gm],-1).astype(np.uint8)).save('data/cache/mask.png')
 # ---------- 光照烘焙用的高度场 ----------
 hf=np.zeros((mh,mw),np.float32);bid=np.zeros((mh,mw),np.int16)
@@ -297,6 +302,10 @@ HERO={'大礼堂':17,'中央主楼':41,'科学馆':15,'综合体育馆':17,'清�
 for k,b in enumerate(B):
     if b.get('custom') and b['n'] in HERO:hf[bid==k+1]=HERO[b['n']]
 np.savez_compressed('data/cache/hf.npz',hf=hf,bid=bid,style=np.array([b['s'] for b in B]),trees=T,water=wm,grass=gm>0,asph=raster(layers['asphalt'])>0,origin=np.array([mx0,my0]))
+yd=fr(-120.1,224.2,183.9,[(-20.5,-41),(20.5,-41),(20.5,-8),(-20.5,-8)])
+for b,g in zip(B,BP):
+    if g.intersects(yd):print('工字厅前院碰到',b['id'],b['n'],round(g.intersection(yd).area))
+print('前院内道路',round(asph.intersection(yd).area),'铺装',round(foot.intersection(yd).area))
 # ---------- 打包 ----------
 def flat(ls):
     c=np.array([len(l) for l in ls],np.uint32);return c,(np.concatenate([np.array(l,np.float32).reshape(-1,2) for l in ls]) if ls else np.zeros((0,2),np.float32))
@@ -314,3 +323,4 @@ import os;os.makedirs('assets',exist_ok=True)
 j=json.dumps(W,ensure_ascii=False,separators=(',',':')).encode()
 c=zlib.compressobj(9,zlib.DEFLATED,-15);open('assets/world.bin','wb').write(c.compress(struct.pack('<I',len(j))+j+b'\0'*(-len(j)%4)+blob)+c.flush())
 print('world.bin',os.path.getsize('assets/world.bin')//1024,'KB')
+Image.open('data/cache/mask.png').save('assets/mask.avif',quality=80,subsampling='4:4:4',speed=5)
