@@ -74,7 +74,8 @@ npm run build
 - 主楼：<https://www.tsinghua.edu.cn/info/2060/61191.htm>、<https://www.tsinghua.edu.cn/info/1360/1408.htm>
 - 新清华学堂与大礼堂：<https://www.hall.tsinghua.edu.cn/column/cgjs_xqhxt>、<https://www.hall.tsinghua.edu.cn/column/cgjs_dlt>、<https://www.tsinghua.edu.cn/info/1181/56908.htm>
 - 综合体育馆：<https://www.tsinghua.edu.cn/info/2028/78499.htm>、<https://www.tsinghua.edu.cn/info/2030/78851.htm>
+- 图书馆老馆外形（馆舍风貌照片）：<https://lib.tsinghua.edu.cn/gk/gsfm/lg.htm>
 - 校史馆：<https://xsg.tsinghua.edu.cn/info/1003/3153.htm>
 
 ## 哪些是估算的
-位置和轮廓以 OSM 为准，但 OSM 里只有少数楼有层数。下列内容是估算，逐条记在 `data/estimated.json`：绝大部分建筑的高度、道路宽度、单棵树的位置、路灯/长椅/停放自行车的位置、重点建筑的高度和细部尺寸（按照片比例推算）、工字厅院内的树、石狮造型。
+位置和轮廓以 OSM 为准，但 OSM 里只有少数楼有层数。下列内容是估算，逐条记在 `data/estimated.json`：绝大部分建筑的高度、道路宽度、单棵树的位置、路灯/长椅/停放自行车的位置、重点建筑的高度和细部尺寸（按照片比例推算）、工字厅院内的树、石狮造型、荷叶的分布、图书馆老馆的背面。逸夫馆、李文正馆、西体育馆、紫荆公寓还没有专门建模，用的是通用立面。
