@@ -22,7 +22,7 @@ for k,p in PRESETS.items():
         A0,B0=p['raise'];d=np.degrees(E2);E2=np.radians(np.interp(d,[-90,0,B0,B0+14,90],[-90,0,A0,A0+12.6,90]))
     c=[(E2/math.pi+.5)*h-.5,(A2/(2*math.pi)%1)*w-.5];o=np.stack([map_coordinates(a[...,i],c,order=1,mode='grid-wrap') for i in range(3)],-1)
     if p.get('cloud'):  # 云提亮偏暖，蓝天加饱和
-        cl_=np.clip(1-(o[...,2]-o[...,0])/np.maximum(o[...,2],1e-4)*1.9,0,1)[...,None];cl_=cl_*np.clip((np.degrees(E)-1)/5,0,1)[...,None];o=o*(1-cl_+cl_*np.array(p['cloud'],np.float32));lu=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];o=np.maximum(lu+(o-lu)*(1+.25*(1-cl_)),0)
+        cl_=np.clip(1-(o[...,2]-o[...,0])/np.maximum(o[...,2],1e-4)*1.9,0,1)[...,None];cl_=cl_*np.clip((np.degrees(E)-1)/5,0,1)[...,None];l0=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];m0=np.percentile(l0[cl_>.6],70);lk=np.clip((m0/np.maximum(l0,1e-4))**.62,.6,3.2);o=o*(1-cl_+cl_*lk*np.array(p['cloud'],np.float32));lu=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];o=np.maximum(lu+(o-lu)*(1+.25*(1-cl_)),0)
     if p.get('warm'):  # 傍晚低空偏金色
         sd=np.array([math.sin(math.radians(p['az']))*math.cos(sel_),math.cos(math.radians(p['az']))*math.cos(sel_),math.sin(sel_)]);cs=np.sin(AZ)*np.cos(E)*sd[0]+np.cos(AZ)*np.cos(E)*sd[1]+np.sin(E)*sd[2]
         sw=np.clip(cs*.5+.5,0,1)[...,None]**2;w=np.array(p['warm'],np.float32)*sw+np.array(p['anti'],np.float32)*(1-sw);lu=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];k1=np.exp(-np.maximum(np.sin(E),0)*7.0)[...,None]*(.42+.45*sw);o=o*(1-k1)+lu*w*k1

@@ -1,4 +1,4 @@
-// 后期：HDR 多重采样 → GTAO + 体积光(半分辨率) → 雾与空气透视 → 泛光 → 自动曝光 → AgX → FXAA
+// 后期：HDR 多重采样 → GTAO + 体积光(半分辨率) → 雾与空气透视 → 泛光 → 自动曝光 → ACES → FXAA
 import * as THREE from 'three';
 import { SKY, SKYFN } from './sky';
 import { N as CN, SunShadow } from './shadow';
@@ -13,9 +13,10 @@ export class Post {
   constructor(public r: THREE.WebGLRenderer) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); this.q = new THREE.Mesh(g); this.q.frustumCulled = false; this.sc.add(this.q);
     const T = () => ({ value: null as any });
-    this.u = { tD: T(), tC: T(), tA: T(), tB: T(), tE: T(), iP: { value: new THREE.Matrix4() }, iV: { value: new THREE.Matrix4() }, P: { value: new THREE.Matrix4() }, nf: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, tS: T(), sM: { value: Array.from({ length: CN }, () => new THREE.Matrix4()) }, cD: { value: Array.from({ length: CN }, () => new THREE.Vector4()) }, fog: { value: new THREE.Vector4(.00055, .02, 1, .7) }, expo: { value: 1 }, dt: { value: .016 }, frame: { value: 0 }, dirB: { value: new THREE.Vector2() }, warm: { value: new THREE.Vector3(1, 1, 1) }, sat: { value: 1.2 }, con: { value: 1.3 }, glow: { value: .06 }, toneS: { value: new THREE.Vector3(1, 1, 1) }, toneH: { value: new THREE.Vector3(1, 1, 1) }, ...SKY };
+    this.u = { tD: T(), tC: T(), tA: T(), tB: T(), tE: T(), iP: { value: new THREE.Matrix4() }, iV: { value: new THREE.Matrix4() }, P: { value: new THREE.Matrix4() }, nf: { value: new THREE.Vector2() }, px: { value: new THREE.Vector2() }, tS: T(), sM: { value: Array.from({ length: CN }, () => new THREE.Matrix4()) }, cD: { value: Array.from({ length: CN }, () => new THREE.Vector4()) }, fog: { value: new THREE.Vector4(.00055, .02, 1, .7) }, air: { value: new THREE.Vector4(25, 160, .01, .8) }, // 雾起点 雾完全展开 黑位 天空曝光
+      expo: { value: 1 }, dt: { value: .016 }, frame: { value: 0 }, dirB: { value: new THREE.Vector2() }, warm: { value: new THREE.Vector3(1, 1, 1) }, sat: { value: 1.2 }, con: { value: 1.3 }, glow: { value: .06 }, toneS: { value: new THREE.Vector3(1, 1, 1) }, toneH: { value: new THREE.Vector3(1, 1, 1) }, ...SKY };
     const M = (k: string, f: string, d: any = {}) => { this.m[k] = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: this.u, vertexShader: VS, fragmentShader: 'precision highp float; precision highp sampler2DShadow; out vec4 o;\n' + f, depthTest: false, depthWrite: false, defines: d }); };
-    M('ao', `${REC} uniform mat4 P; uniform vec2 px; uniform float frame; uniform sampler2DShadow tS; uniform mat4 sM[${CN}]; uniform vec4 cD[${CN}]; uniform vec4 fog;
+    M('ao', `${REC} uniform mat4 P; uniform vec2 px; uniform float frame; uniform sampler2DShadow tS; uniform mat4 sM[${CN}]; uniform vec4 cD[${CN}]; uniform vec4 fog, air;
       float sh( vec3 w, float z ) { for ( int i = 0; i < ${CN}; i ++ ) if ( z < cD[ i ].y ) { vec4 c = sM[ i ] * vec4( w, 1.0 ); return texture( tS, c.xyz ); } return 1.0; }
       void main() { vec2 uvS = ( floor( uv0 / px ) + 0.5 ) * px;
       #define uv0 uvS
@@ -30,7 +31,7 @@ export class Post {
         #endif
         float vo = 0.0;
         #ifdef VOL
-        vec3 w1 = ( iV * vec4( p, 1.0 ) ).xyz, w0 = iV[ 3 ].xyz; float len = min( length( w1 - w0 ), 260.0 ); vec3 dr = normalize( w1 - w0 ); float cz = - normalize( p ).z, pv = 0.0, tau = 0.0; const int K = 14; for ( int i = 0; i < K; i ++ ) { float t = ( float( i ) + nz ) / float( K ); t = len * t * t; float ds = t - pv; pv = t; float sg = fog.x * exp( - max( w0.y + dr.y * t, 0.0 ) * fog.y ) * ds; tau += sg; vo += sh( w0 + dr * t, t * cz ) * sg * exp( - tau ); }
+        vec3 w1 = ( iV * vec4( p, 1.0 ) ).xyz, w0 = iV[ 3 ].xyz; float len = min( length( w1 - w0 ), 260.0 ); vec3 dr = normalize( w1 - w0 ); float cz = - normalize( p ).z, pv = 0.0, tau = 0.0; const int K = 14; for ( int i = 0; i < K; i ++ ) { float t = ( float( i ) + nz ) / float( K ); t = len * mix( t * t, t, 0.6 ); float ds = t - pv; pv = t; float sg = fog.x * smoothstep( air.x, air.y, t ) * exp( - max( w0.y + dr.y * t, 0.0 ) * fog.y ) * ds; tau += sg; vo += sh( w0 + dr * t, t * cz ) * sg * exp( - tau ); }
         #endif
         o = vec4( a, vo, clamp( lz( d ) / 300.0, 0.0, 1.0 ), 1.0 ); }`);
     M('blur', `uniform sampler2D tA; uniform vec2 dirB; in vec2 uv0; void main() { vec3 c = texture( tA, uv0 ).rgb; vec2 s = c.rg; float w = 1.0, z = c.b * 300.0; for ( int i = 1; i < 5; i ++ ) for ( int k = -1; k < 2; k += 2 ) { vec3 t = texture( tA, uv0 + dirB * float( i * k ) ).rgb; float g = exp( - float( i * i ) * 0.1 - abs( t.b * 300.0 - z ) / ( 0.02 * z + 0.05 ) ); s += t.rg * g; w += g; } o = vec4( s / w, c.b, 1.0 ); }`);
@@ -44,30 +45,31 @@ export class Post {
       }`); this.m.down1 = this.m.down.clone(); this.m.down1.uniforms = this.u; this.m.down1.defines = { FIRST: 1 };
     M('up', `uniform sampler2D tC, tB; uniform vec2 px; in vec2 uv0; void main() { vec3 s = vec3( 0.0 ); for ( int x = -1; x < 2; x ++ ) for ( int y = -1; y < 2; y ++ ) s += texture( tC, uv0 + vec2( x, y ) * px ).rgb * ( x == 0 ? 2.0 : 1.0 ) * ( y == 0 ? 2.0 : 1.0 ); o = vec4( texture( tB, uv0 ).rgb + s / 16.0 * 0.85, 1.0 ); }`);
     M('expo', `uniform sampler2D tC, tE; uniform float dt; in vec2 uv0; void main() { float s = 0.0, w = 0.0; for ( int x = 0; x < 9; x ++ ) for ( int y = 0; y < 7; y ++ ) { vec2 u = ( vec2( x, y ) + 0.5 ) / vec2( 9.0, 7.0 ); float k = 1.0 - 0.7 * length( u - vec2( 0.5, 0.42 ) ) * 1.4; s += log( dot( texture( tC, u ).rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) + 1e-3 ) * k; w += k; } float v = exp( s / w ), p = texelFetch( tE, ivec2( 0 ), 0 ).r; o = vec4( dt > 0.9 || !( p > 0.0 ) ? v : mix( p, v, 1.0 - exp( - dt * 1.3 ) ), 0.0, 0.0, 1.0 ); }`);
-    M('comp', `${REC} uniform sampler2D tC, tA, tB, tE; uniform vec4 fog; uniform float expo, sat, con, glow; uniform vec3 toneS, toneH; uniform vec2 px; uniform vec3 warm; ${SKYFN}
-      vec3 agx( vec3 v ) { const mat3 a = mat3( 0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0113, 0.8956 ), b = mat3( 0.856627153315983, 0.137318972929847, 0.11189821299995, 0.0951212405381588, 0.761241990602591, 0.0767994186031903, 0.0482516061458583, 0.101439036467562, 0.811302368396859 ), c = mat3( 1.1271005818144368, -0.1413297634984383, -0.14132976349843826, -0.11060664309660323, 1.157823702216272, -0.11060664309660294, -0.016493938717834573, -0.016493938717834257, 1.2519364065950405 ), d = mat3( 1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187 );
-        v = b * ( a * v ); v = clamp( ( log2( max( v, 1e-10 ) ) + 12.47393 ) / 16.5, 0.0, 1.0 ); vec3 x2 = v * v, x4 = x2 * x2; v = 15.5 * x4 * x2 - 40.14 * x4 * v + 31.96 * x4 - 6.868 * x2 * v + 0.4298 * x2 + 0.1191 * v - 0.00232;
-        v = pow( max( v, 0.0 ), vec3( con ) ) * vec3( 1.04 ); float l = dot( v, vec3( 0.2126, 0.7152, 0.0722 ) ); v = l + sat * ( v - l ); v = pow( max( c * v, 0.0 ), vec3( 2.2 ) ); return clamp( d * v, 0.0, 1.0 ); }
+    M('comp', `${REC} uniform sampler2D tC, tA, tB, tE; uniform vec4 fog, air; uniform float expo, sat, con, glow; uniform vec3 toneS, toneH; uniform vec2 px; uniform vec3 warm; ${SKYFN}
+      vec3 aces( vec3 c ) { const mat3 a = mat3( 0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777 ), b = mat3( 1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602 ); c = a * c; c = ( c * ( c + 0.0245786 ) - 0.000090537 ) / ( c * ( 0.983729 * c + 0.4329510 ) + 0.238081 ); return clamp( b * c, 0.0, 1.0 ); }
       void main() { vec3 c = texture( tC, uv0 ).rgb; float d = texture( tD, uv0 ).r; vec3 p = vpos( uv0, d ), w = ( iV * vec4( p, 1.0 ) ).xyz, e = iV[ 3 ].xyz, r = w - e; float L = length( r ); r /= L; vec4 av = vec4( 1.0, 0.0, 0.0, 1.0 );
         #ifdef HALF
         { float z = lz( d ), wt = 0.0; av = vec4( 0.0 ); vec2 hp = px * 2.0, b = ( floor( uv0 / hp - 0.5 ) + 0.5 ) * hp, f = ( uv0 - b ) / hp; for ( int i = 0; i < 4; i ++ ) { vec2 k = vec2( i & 1, i >> 1 ); vec4 t = texture( tA, b + k * hp ); float g = ( k.x > 0.5 ? f.x : 1.0 - f.x ) * ( k.y > 0.5 ? f.y : 1.0 - f.y ) / ( 0.02 + abs( min( z, 300.0 ) - t.b * 300.0 ) / z ) + 1e-4; av += t * g; wt += g; } av /= wt; }
         #endif
         // 空气透视：天空光 + 太阳直射的内散射（前向 HG 相函数），有体积光时乘以沿途受光比例
-        float cz = dot( r, uSD ), ph = 0.042 + 0.0459 / pow( 1.4225 - 1.3 * cz, 1.5 ); bool sk = d >= 1.0; float hd = min( L, 3000.0 ); { float k = fog.y * r.y * hd; hd *= exp( - fog.y * e.y ) * ( abs( k ) > 1e-3 ? ( 1.0 - exp( - k ) ) / k : 1.0 ); } float T = exp( - hd * fog.x );
+        float cz = dot( r, uSD ), ph = 0.042 + 0.0459 / pow( 1.4225 - 1.3 * cz, 1.5 ); bool sk = d >= 1.0; float w1_ = air.y - air.x, xa = clamp( ( L - air.x ) / w1_, 0.0, 1.0 ), Le = ( xa * xa * xa - 0.5 * xa * xa * xa * xa ) * w1_ + max( L - air.y, 0.0 ), hd = min( Le, 3000.0 ); { float k = fog.y * r.y * hd; hd *= exp( - fog.y * e.y ) * ( abs( k ) > 1e-3 ? ( 1.0 - exp( - k ) ) / k : 1.0 ); } float T = exp( - hd * fog.x );
         if ( ! sk ) { c *= mix( 1.0, av.r, 0.95 ); vec3 fc = skyL( normalize( vec3( r.x, 0.10, r.z ) ) ); c = mix( fc * fog.w, c, vec3( T, pow( T, 1.1 ), pow( T, 1.28 ) ) ); }
         #ifdef VOL
-        float bd = min( hd, 260.0 ), vs = av.g + max( exp( - bd * fog.x ) - T, 0.0 ) * 0.8;
+        float bd = min( hd, 260.0 - 0.5 * ( air.x + air.y ) ), vs = av.g + max( exp( - bd * fog.x ) - T, 0.0 ) * 0.8;
         #else
         float vs = ( 1.0 - T ) * 0.72;
         #endif
-        c += uSE * min( ph, 0.6 ) * vs * fog.z * ( sk ? 0.45 : 1.0 );
-        vec3 bm = texture( tB, uv0 ).rgb * 0.2; c = mix( c, bm * vec3( 1.06, 1.0, 0.9 ), glow ); float L0 = texelFetch( tE, ivec2( 0 ), 0 ).r; c *= ( sk ? mix( warm, vec3( 1.0 ), 0.6 ) : warm ) * expo * clamp( pow( 0.42 / max( L0, 0.01 ), 0.55 ), 0.45, 2.6 );
-        c = agx( c ); c = mix( 12.92 * c, 1.055 * pow( c, vec3( 0.41666 ) ) - 0.055, step( 0.0031308, c ) ); { float l = dot( c, vec3( 0.299, 0.587, 0.114 ) ); c = c * mix( toneS, toneH, smoothstep( 0.05, 0.75, l ) ); c = clamp( c, 0.0, 1.0 ); } o = vec4( c, dot( c, vec3( 0.299, 0.587, 0.114 ) ) ); }`, { HALF: 1 });
+        c += uSE * min( ph, 0.6 ) * vs * fog.z * ( sk ? 0.10 : 1.0 );
+        float L0 = texelFetch( tE, ivec2( 0 ), 0 ).r, ex = expo * clamp( pow( 0.42 / max( L0, 0.01 ), 0.45 ), 0.5, 2.4 ); if ( sk ) { float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); c = max( mix( vec3( l ), c, 1.0 + 0.35 * clamp( ( c.b - c.r ) / ( l + 0.05 ), 0.0, 1.0 ) ), 0.0 ) * air.w; } else c *= warm; c *= ex;
+        // 光晕只取高光，不抬暗部
+        vec3 bm = texture( tB, uv0 ).rgb * 0.2 * ex; c += max( bm - 0.7, 0.0 ) * vec3( 1.05, 1.0, 0.88 ) * glow;
+        { float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); c = max( l + sat * ( c - l ), 0.0 ); c *= pow( max( l, 1e-4 ) / 0.18, con - 1.0 ); }
+        c = aces( c ); c = mix( 12.92 * c, 1.055 * pow( c, vec3( 0.41666 ) ) - 0.055, step( 0.0031308, c ) ); { float l = dot( c, vec3( 0.299, 0.587, 0.114 ) ); c = c * mix( toneS, toneH, smoothstep( 0.05, 0.75, l ) ); c = clamp( ( c - air.z ) / ( 1.0 - air.z ), 0.0, 1.0 ); } o = vec4( c, dot( c, vec3( 0.299, 0.587, 0.114 ) ) ); }`, { HALF: 1 });
     M('out', `uniform sampler2D tC; uniform vec2 px; uniform float frame; in vec2 uv0; float L( vec2 k ) { return texture( tC, uv0 + k * px ).a; }
       void main() { vec4 m = texture( tC, uv0 ); float n = L( vec2( 0, 1 ) ), s = L( vec2( 0, -1 ) ), e = L( vec2( 1, 0 ) ), w = L( vec2( -1, 0 ) ), hi = max( m.a, max( max( n, s ), max( e, w ) ) ), lo = min( m.a, min( min( n, s ), min( e, w ) ) ), rg = hi - lo; vec3 c = m.rgb;
         if ( rg > max( 0.05, hi * 0.11 ) ) { float nw = L( vec2( -1, 1 ) ), ne = L( vec2( 1 ) ), sw = L( vec2( -1 ) ), se = L( vec2( 1, -1 ) ); vec2 d = vec2( - ( ( nw + ne ) - ( sw + se ) ), ( nw + sw ) - ( ne + se ) ); float rd = max( ( nw + ne + sw + se ) * 0.03125, 0.0078 ), k = 1.0 / ( min( abs( d.x ), abs( d.y ) ) + rd ); d = clamp( d * k, -8.0, 8.0 ) * px; vec3 a = 0.5 * ( texture( tC, uv0 - d / 6.0 ).rgb + texture( tC, uv0 + d / 6.0 ).rgb ), b = a * 0.5 + 0.25 * ( texture( tC, uv0 - d * 0.5 ).rgb + texture( tC, uv0 + d * 0.5 ).rgb ); float lb = dot( b, vec3( 0.299, 0.587, 0.114 ) ); c = lb < lo || lb > hi ? a : b; }
-        else c += ( m.a * 4.0 - n - s - e - w ) * 0.10;
-        vec2 q = uv0 - 0.5; c *= 1.0 - 0.32 * smoothstep( 0.12, 0.75, dot( q, q ) * 1.5 ); c += ( fract( 52.98 * fract( dot( gl_FragCoord.xy, vec2( 0.0671, 0.00584 ) ) ) ) - 0.5 ) / 255.0; o = vec4( c, 1.0 ); }`);
+        else c += ( m.a * 4.0 - n - s - e - w ) * 0.15;
+        vec2 q = uv0 - 0.5; c *= 1.0 - 0.24 * smoothstep( 0.15, 0.8, dot( q, q ) * 1.5 ); c += ( fract( 52.98 * fract( dot( gl_FragCoord.xy, vec2( 0.0671, 0.00584 ) ) ) ) - 0.5 ) / 255.0; o = vec4( c, 1.0 ); }`);
     for (let i = 0; i < 2; i++) this.ex.push(new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false }));
   }
   size(w: number, h: number) {

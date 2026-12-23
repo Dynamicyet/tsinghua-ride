@@ -29,13 +29,17 @@ def arch(cx,w,z0,zs,rise=None,n=20):
 class H:
     def __init__(s,name,E,N,face,res=1024,ao=1.0):
         """face=正立面朝向(正北顺时针度数)"""
-        s.name=name;s.o=(E,N);s.th=math.radians(180-face);s.P=[];s.N=[];s.U=[];s.A=[];s.L=[];s.T=[];s.F=[];s.G=[];s.I=[];s.n=0;s.charts=[];s.col=[];s.res=res
+        s.name=name;s.o=(E,N);s.th=math.radians(180-face);s.P=[];s.N=[];s.U=[];s.A=[];s.L=[];s.T=[];s.F=[];s.G=[];s.I=[];s.n=0;s.charts=[];s.col=[];s.res=res;s.X=None  # X=(角度,ox,oy) 临时旋转
     def loc(s,E,N):
         x,y=E-s.o[0],N-s.o[1];c,q=math.cos(s.th),math.sin(s.th);return(x*c+y*q,-x*q+y*c)
     def chart(s,w,h):s.charts.append([w,h,0,0]);return len(s.charts)-1
     def add(s,p,n,uv,a2,ci,tri,m):
         """p Nx3，a2=图块内米坐标，ci=图块号"""
-        k=len(p);s.P.append(np.asarray(p,np.float32));s.N.append(np.broadcast_to(np.asarray(n,np.float32),(k,3)));s.U.append(np.asarray(uv,np.float32));s.A.append(np.c_[np.asarray(a2,np.float32),np.full(k,ci)])
+        k=len(p);p=np.array(p,np.float32).reshape(-1,3);n=np.array(np.broadcast_to(np.asarray(n,np.float32),(k,3)))
+        if s.X:
+            c,q=math.cos(s.X[0]),math.sin(s.X[0])
+            for a,o in((p,s.X[1:]),(n,(0,0))):x,y=a[:,0].copy(),a[:,1].copy();a[:,0]=x*c-y*q+o[0];a[:,1]=x*q+y*c+o[1]
+        s.P.append(p);s.N.append(n);s.U.append(np.asarray(uv,np.float32));s.A.append(np.c_[np.asarray(a2,np.float32),np.full(k,ci)])
         for q,v in((s.L,[m['l']]),(s.T,m['t']),(s.F,m['F']),(s.G,m['G'])):q.append(np.tile(np.asarray(v,np.float32),(k,1)))
         s.I.append(np.asarray(tri,np.int32).reshape(-1,3)+s.n);s.n+=k
     def plane(s,o,ux,uz,outer,holes,m,uv0=None,aoscale=1):
@@ -171,7 +175,9 @@ class H:
             c=o+(-uz if vert else ux)*size*gap*i
             for q in glyph(ch,font):
                 f=lambda r:[(x*size,y*size) for x,y in list(r.coords)[:-1]];s.plane(c+n*d,ux,uz,f(q.exterior),[f(r) for r in q.interiors],m,aoscale=.3)
-    def solid(s,pts):s.col.append([list(map(float,s.world(*p))) for p in pts])
+    def solid(s,pts):
+        if s.X:c,q=math.cos(s.X[0]),math.sin(s.X[0]);pts=[(x*c-y*q+s.X[1],x*q+y*c+s.X[2]) for x,y in pts]
+        s.col.append([list(map(float,s.world(*p))) for p in pts])
     def rect(s,x0,x1,y0,y1):s.solid([(x0,y0),(x1,y0),(x1,y1),(x0,y1)])
     def world(s,x,y):c,q=math.cos(s.th),math.sin(s.th);return(s.o[0]+x*c-y*q,s.o[1]+x*q+y*c)
     def finish(s,samples=36,bake=True):

@@ -84,6 +84,7 @@ for b in D['buildings']:
     for r in o['i']:
         if Polygon(r).exterior.is_ccw:r.reverse()
     if rr:o['roof']=rr
+    if b['id'][:9]=='w10591651' and 52<=int(b['id'][-2:])<=67:o['n']='工字厅';o['custom']=1;n='工字厅'   # 工字厅院落（OSM 未注名的 16 座）
     if n in CUSTOM:o['custom']=1
     B.append(o);BP.append(g)
 BU=U(BP);print('建筑',len(B),'坡顶',sum('roof' in b for b in B),'风格',{s:sum(b['s']==s for b in B) for s in range(7)})
@@ -110,6 +111,7 @@ lawn=P(next(q for q in D['green'] if q['name']=='大草坪'))
 park=cat([q for q in D['paved'] if q['kind']=='parking']).difference(BU);plaza=cat([q for q in D['paved'] if q['kind']!='parking']).difference(BU)
 track=cat([q for q in D['sport'] if q['kind'] in('athletics','running','track')]);pitch=cat([q for q in D['sport'] if q['kind'] in('soccer','football','multi','rugby')])
 court=cat([q for q in D['sport']]).difference(U([track,pitch]))
+GY=U([g for b,g in zip(B,BP) if b['n']=='工字厅' and b['id']!='w1059165152']).buffer(4).buffer(-2.5);foot=foot.union(U([q for q in polys(GY.convex_hull)]).intersection(box(-200,140,-60,247))).difference(U([asph,BU.buffer(.3)]))  # 院内铺青砖
 # 大礼堂门前与草坪南端铺地
 plaza=U([plaza,box(-24,262,28,283),box(-22,105,46,118.5)]).difference(U([asph,BU]))
 apron=U([g.buffer(1.8 if b['s']!=6 else 1.2,join_style=2) for b,g in zip(B,BP)])
@@ -177,7 +179,7 @@ hard=U([asph.buffer(.7),BU.buffer(2.6),water.buffer(.8),foot.buffer(.45),track,p
 hard2=U([asph.buffer(.35),BU.buffer(2.2),water.buffer(.4),track,pitch,court,GATE,lawn.buffer(.3)]);prepare(hard2);prepare(CAMPUS)
 def fr(E0,N0,face,pts):  # 重点建筑局部坐标 → 校园坐标（与 hero.py 一致）
     t=math.radians(180-face);c,s_=math.cos(t),math.sin(t);return Polygon([(E0+x*c-y*s_,N0+x*s_+y*c) for x,y in pts])
-CLEAR=U([fr(54.7,140.65,215,[(-9,1),(-14,-26),(14,-26),(9,1)]),box(-11,238,13,282),box(-33,200,-13.5,212),fr(691.5,68.75,178.4,[(-23,0),(-23,-52),(23,-52),(23,0)]),fr(-120.1,224.2,183.9,[(-21.5,-46),(21.5,-46),(21.5,-8),(16,-8),(16,17),(-16,17),(-16,-8),(-21.5,-8)]),fr(-207.4,166.7,184,[(-26,-15),(26,-15),(26,15),(-26,15)]),Point(428.6,68).buffer(46),Point(-50.3,310.5).buffer(7.5),Point((116.3173131-116.3182677)*85394.,(40.0021326-39.9997122)*111035.).buffer(6),fr(957.5,67.4,178.2,[(-82,-14),(82,-14),(82,62),(-82,62)]),fr(683.9,375.9,178,[(-26,-75),(26,-75),(26,-40),(-26,-40)]),Point(14.4,118.7).buffer(6)]);prepare(CLEAR)
+CLEAR=U([fr(54.7,140.65,215,[(-9,1),(-14,-26),(14,-26),(9,1)]),box(-11,238,13,282),box(-33,200,-13.5,212),fr(691.5,68.75,178.4,[(-23,0),(-23,-52),(23,-52),(23,0)]),fr(-120.1,224.2,183.9,[(-16,-16),(16,-16),(16,17),(-16,17)]),fr(-120.1,224.2,183.9,[(-4,-92),(20,-90),(18,-78),(-4,-80)]),fr(-207.4,166.7,184,[(-26,-15),(26,-15),(26,15),(-26,15)]),Point(428.6,68).buffer(46),Point(-50.3,310.5).buffer(7.5),Point((116.3173131-116.3182677)*85394.,(40.0021326-39.9997122)*111035.).buffer(6),fr(957.5,67.4,178.2,[(-82,-14),(82,-14),(82,62),(-82,62)]),fr(683.9,375.9,178,[(-26,-75),(26,-75),(26,-40),(-26,-40)]),Point(14.4,118.7).buffer(6)]);prepare(CLEAR)
 def add(x,y,sp,scale,mind,H=hard):
     if contains_xy(CLEAR,x,y):return False
     if not contains_xy(CAMPUS,x,y) or contains_xy(H,x,y):return False
@@ -191,6 +193,7 @@ MAN=[(-15,276,4,1.0),(17,276,4,1.05),(-21,283,4,.9),(23.5,284,4,.95),(-20,268,3,
 for s in(-1,1):  # 二校门两侧的桧柏（照片）
     MAN+=[(s*11.5,6,3,1.05),(s*15.5,3.5,3,1.2),(s*15,9.5,3,1.1),(s*20,6,3,1.15),(s*19,12,3,.95),(s*13,14,3,1.0)]
 for x,y,sp,sc in MAN:add(x,y,sp,sc,3,H=U([BU.buffer(1.5),asph.buffer(.3),foot.buffer(-.3)]))
+for x,y,sp,sc in((-118,199,1,.85),(-99,221,1,.7),(-150,226,6,.95),(-136,178,0,.8),(-155,175,6,.9),(-112,176,6,.8),(-101,196,0,.75),(-140,200,1,.7)):add(x,y,sp,sc,3,H=U([BU.buffer(1.6)]))  # 工字厅院内（位置为估计）
 # 草坪两侧各一排（照片：东西两侧路旁各一排国槐）
 c=list(lawn.minimum_rotated_rectangle.exterior.coords);es=sorted([(c[i],c[i+1]) for i in range(4)],key=lambda e:-math.dist(*e))[:2]
 for a,b_ in es:
@@ -302,10 +305,6 @@ HERO={'大礼堂':17,'中央主楼':41,'科学馆':15,'综合体育馆':17,'清�
 for k,b in enumerate(B):
     if b.get('custom') and b['n'] in HERO:hf[bid==k+1]=HERO[b['n']]
 np.savez_compressed('data/cache/hf.npz',hf=hf,bid=bid,style=np.array([b['s'] for b in B]),trees=T,water=wm,grass=gm>0,asph=raster(layers['asphalt'])>0,origin=np.array([mx0,my0]))
-yd=fr(-120.1,224.2,183.9,[(-20.5,-41),(20.5,-41),(20.5,-8),(-20.5,-8)])
-for b,g in zip(B,BP):
-    if g.intersects(yd):print('工字厅前院碰到',b['id'],b['n'],round(g.intersection(yd).area))
-print('前院内道路',round(asph.intersection(yd).area),'铺装',round(foot.intersection(yd).area))
 # ---------- 打包 ----------
 def flat(ls):
     c=np.array([len(l) for l in ls],np.uint32);return c,(np.concatenate([np.array(l,np.float32).reshape(-1,2) for l in ls]) if ls else np.zeros((0,2),np.float32))

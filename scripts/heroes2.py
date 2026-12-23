@@ -120,7 +120,7 @@ def observatory():
             a,b=i*math.pi/20,(i+1)*math.pi/20;w=.03;A=lambda e,s,o:((r+o)*math.cos(e)*math.cos(t)-s*math.sin(t),(r+o)*math.cos(e)*math.sin(t)+s*math.cos(t),zz+.7+(r+o)*math.sin(e));h.quad(A(a,-w,.05),A(a,w,.05),A(b,w,.05),A(b,-w,.05),tint(M,.4,.42,.44))
     h.solid(o);return h
 RC=mat('blank',(.36,.04,.028),False)
-def croof(h,x0,x1,y0,y1,z,rise,over=.95,seg=7,ridge=True,wall=None,m=TUBE):
+def croof(h,x0,x1,y0,y1,z,rise,over=.95,seg=7,ridge=True,wall=None,m=TUBE,raft=True):
     """灰筒瓦双坡卷棚/硬山顶：曲面、瓦垄(几何)、檐口"""
     h.gable(x0,x1,y0,y1,z,rise,m,over=over,axis='x',curve=.75,seg=seg,wallm=wall,thick=.16,rake=tint(TUBE,.55,.57,.6));mid=(y0+y1)/2;hw=(y1-y0)/2;E=hw+over;f=lambda t:rise*(t-.75*4*t*(1-t)*.25);zf=lambda i:z+f(i/seg)*(E/hw)-rise*(E/hw-1);xa,xb=x0-over*.35-.35,x1+over*.35+.35
     n=int((x1-x0+2*over)/.3)
@@ -132,10 +132,10 @@ def croof(h,x0,x1,y0,y1,z,rise,over=.95,seg=7,ridge=True,wall=None,m=TUBE):
                 for a,b in((0,1),(1,2)):v=(P[a],P[b],Q[b],Q[a]);h.quad(*(v if sg<0 else v[::-1]),t)
             yb=mid+sg*(E+.01);h.quad(*[(x+c,yb,zf(0)+d) for c,d in((-.075,-.1),(.075,-.1),(.075,.08),(-.075,.08))][::(1 if sg<0 else -1)],tint(TUBE,.5,.52,.55))
     if ridge:h.box(x0-over,x1+over,mid-.16,mid+.16,zf(seg)-.1,zf(seg)+.3,tint(TUBE,.62,.64,.68));h.box(x0-over-.05,x1+over+.05,mid-.22,mid+.22,zf(seg)+.3,zf(seg)+.4,tint(TUBE,.5,.52,.56))
-    for sg in(-1,1):  # 椽头
+    for sg in(-1,1) if raft else():  # 椽头
         yb=mid+sg*(E-.12)
         for k in range(int((x1-x0+2*over)/.24)):x=x0-over+.15+k*.24;h.box(x-.045,x+.045,min(yb,yb-sg*.75),max(yb,yb-sg*.75),zf(0)-.27,zf(0)-.18,mat('blank',(.05,.16,.12),False),True)
-def chall(h,x0,x1,y0,y1,front=(-1,),bays=5,z0=.45,eh=3.6,rise=2.5,plaque=None,gb=GBRICK,porch=1.4,over=.95):
+def chall(h,x0,x1,y0,y1,front=(-1,),bays=5,z0=.45,eh=3.6,rise=2.5,plaque=None,gb=GBRICK,porch=1.4,over=.95,lite=False):
     """中式厅堂：台基、山墙、檐柱、隔扇、彩画额枋、筒瓦顶。front=-1 朝 -y，1 朝 +y"""
     h.box(x0-.7,x1+.7,y0-.9,y1+.9,0,z0,tint(GRAN,.95,.95,.93));t=.45;h.box(x0,x0+t,y0,y1,z0,z0+eh,gb,top=False);h.box(x1-t,x1,y0,y1,z0,z0+eh,gb,top=False);bw=(x1-x0-.3)/bays;pat=[(.03,.09,.2),(.03,.17,.12),(.1,.17,.28)]
     for sg in(-1,1):
@@ -162,7 +162,7 @@ def chall(h,x0,x1,y0,y1,front=(-1,),bays=5,z0=.45,eh=3.6,rise=2.5,plaque=None,gb
         for k in range(bays+1):cx=x0+.15+bw*k;h.box(cx-.13,cx+.13,yw-.14,yw+.14,z0,z0+eh,RC)
         if plaque and plaque[1]==sg:
             y=yf+sg*.12;c=(x0+x1)/2;s=1 if sg<0 else -1;n=len(plaque[0]);w=n*.33+.25;h.box(c-w,c+w,min(y,y-sg*.1),max(y,y-sg*.1),z0+eh-.55,z0+eh+.45,mat('blank',(.72,.66,.5),False),True);h.mould([(c-w,min(y,y-sg*.1)),(c+w,min(y,y-sg*.1)),(c+w,max(y,y-sg*.1)),(c-w,max(y,y-sg*.1))],[(.05,z0+eh-.6),(.05,z0+eh-.55),(0,z0+eh-.55)],WOODR);h.text(plaque[0],(c-s*(n-1)*.31,y,z0+eh-.06),(s,0,0),(0,0,1),.6,BLACK,1.03,d=.01)
-    croof(h,x0,x1,y0,y1,z0+eh+.12,rise,over=over,wall=gb)
+    croof(h,x0,x1,y0,y1,z0+eh+.12,rise,over=over,wall=gb,seg=4 if lite else 7,raft=not lite)
 def lion(h,x,y,s=1):
     M=tint(GRAN,1.05,1.04,1.0);h.box(x-.55,x+.55,y-.75,y+.75,0,.25,M);h.box(x-.45,x+.45,y-.62,y+.62,.25,.8,M);h.box(x-.52,x+.52,y-.7,y+.7,.8,.9,M,True)
     B=lambda cx,cy,cz,rx,rz,n=12:h.rev(cx,cy,[(rx*math.cos(t),cz+rz*math.sin(t)) for t in np.linspace(-math.pi/2,math.pi/2,9)],M,n)
@@ -174,14 +174,15 @@ def gongzi():
     chall(h,-13.2,13.2,-15.4,-5.0,(-1,1),7,eh=3.7,rise=3.1);chall(h,-13.6,13.6,4.4,14.6,(-1,1),7,eh=3.7,rise=3.1,plaque=('華清木水',1));h.box(-3.4,3.4,-5.0,4.4,0,.45,GRAN);
     for s in(-1,1):a,b=((-2.8,4.0),(-2.8,-4.6)) if s<0 else((2.8,-4.6),(2.8,4.0));h.wall(a,b,.45,4.0,[dict(c=8.6*(j+.5)/4,w=1.7,z=1.5,h=1.9,d=.05,fill=('pane',12)) for j in range(4)],WOODR)
     h.gable(-2.9,2.9,-6,5.4,4.1,1.5,TUBE,over=.7,axis='y',curve=.75,seg=5)
-    # 大门、院墙、石狮（照片；位置为估算：OSM 没有画出院落）
-    yg=-37;chall(h,-6.0,6.0,yg,yg+6.4,(-1,1),3,z0=.3,eh=3.3,rise=2.2,plaque=('園華清',-1),porch=2.6)
-    def yard(a,b):
-        L=math.dist(a,b);d=np.subtract(b,a)/L;n=np.array([d[1],-d[0]]);w=.22
-        for s in(-1,1):p,q=(np.add(a,n*w),np.add(b,n*w)) if s>0 else(np.subtract(b,n*w),np.subtract(a,n*w));h.wall(p,q,0,2.7,[],GBRICK);o=[np.add(a,n*s*.5),np.add(b,n*s*.5)];o=o if s>0 else o[::-1];c=[np.array(a),np.array(b)];c=c if s>0 else c[::-1];h.quad((*o[0],2.66),(*o[1],2.66),(*c[1],3.1),(*c[0],3.1),tint(TUBE,.9,.9,.92));h.quad((*o[1],2.66),(*o[0],2.66),(*c[0],2.62),(*c[1],2.62),GBRICK)
-        h.solid([np.add(a,n*w),np.add(b,n*w),np.subtract(b,n*w),np.subtract(a,n*w)])
-    for s in(-1,1):yard((s*6.2,yg+2.5),(s*20,yg+2.5));yard((s*20,yg+2.5),(s*20,-10));yard((s*20,-10),(s*14,-10));lion(h,s*4.2,yg-3.2)
-    for s in(-1,1):h.rect(s*4.2-.55,s*4.2+.55,yg-4,yg-2.4);h.rect(*sorted((s*2,s*6.4)),yg-.9,yg+7.2)
+    # 整组院落：全部按 OSM 轮廓。每条 = 中心x,中心y,长,进深,转角(度，-y 为正面),正面
+    for cx,cy,L,D_,an,fr,nb in((-28.7,14.7,13.4,6.4,8.5,(-1,),3),(-53.5,16.0,31,6.0,8.5,(-1,),9),(-64.4,-2.6,20,5.6,98,(-1,),5),(-51,-14.6,27,7.2,8.5,(1,),7),(-25.2,-11.7,17.6,6.6,8.5,(-1,1),5),(-37.8,-25.1,13.6,9.0,98,(-1,1),3),
+        (-22.2,-37.5,19.2,7.1,7,(-1,),5),(-20.7,-57.8,19,7.4,7.5,(-1,),5),(-40.9,-65.8,17.9,8.4,7.5,(-1,),5),(-43.3,-43.6,18.1,7.8,6.5,(-1,),5),(4.2,-38.1,23.6,7.8,8,(-1,1),7),(21.5,-53.0,18.5,6.3,-82.5,(-1,),5),(-5.0,-56.5,17.7,7.1,97.5,(-1,),5),
+        (31.5,14.6,29.6,6.6,7.5,(-1,),7),(43,8,10.5,8.0,-82.5,(-1,),3),(33,-4.6,25,7.0,7.5,(-1,),7),(42.7,-13.5,16.5,6.6,-82.5,(-1,),5),(34,-28,24.5,7.6,7.5,(1,),7),
+        (46.7,-41,17.5,6.8,-82,(-1,),5),(36,-49.3,15.4,6.6,7.5,(-1,1),5),(39.5,-65.8,26,6.4,7.5,(1,),7),(-83.5,-31,19.6,8.4,9,(-1,),5)):
+        h.X=(math.radians(an),cx,cy);chall(h,-L/2,L/2,-D_/2,D_/2,fr,nb,z0=.3,eh=3.05,rise=D_*.29,porch=.9,over=.75,lite=True);h.rect(-L/2-.5,L/2+.5,-D_/2-.6,D_/2+.6)
+    an=7.4;h.X=(math.radians(an),9.45,-70.8);chall(h,-15.4,15.4,-4.6,4.6,(-1,1),7,z0=.35,eh=3.5,rise=2.7,plaque=('園華清',-1),porch=1.6)
+    for s in(-1,1):lion(h,s*4.0,-7.6);h.rect(s*4.0-.55,s*4.0+.55,-8.4,-6.8)
+    h.rect(-15.9,15.9,-5.3,5.3);h.X=None
     h.rect(-14,14,-16.3,-4.1);h.rect(-3.4,3.4,-5,5);h.rect(-14.3,14.3,3.5,15.5);return h
 def guyue():
     h=H('guyue',-207.4,166.7,184,res=1024);chall(h,-8.5,8.5,-13.5,-6.8,(-1,1),5,eh=3.2,rise=2.1,plaque=('堂月古',-1),porch=1.1);chall(h,-9,9,5.8,13.6,(-1,),5,eh=3.4,rise=2.4)
