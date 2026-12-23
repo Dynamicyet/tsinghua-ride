@@ -15,11 +15,12 @@ export class Parts {
   moved(x: number, y: number, z: number, ry = 0, rz = 0) { const M = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, ry, rz)).setPosition(x, y, z), p = new Parts(); p.g = this.g.map(g => g.clone().applyMatrix4(M)); return p; }
 }
 export const propMat = patch(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }), {
-  key: 'prop', vpars: 'attribute vec3 aCol; attribute vec2 aRM; varying vec3 vC; varying vec2 vRM;\n', vbegin: 'vC = aCol; vRM = aRM;',
-  fpars: `varying vec3 vC; varying vec2 vRM;
+  key: 'prop', vpars: 'attribute vec3 aCol; attribute vec2 aRM; varying vec3 vC; varying vec2 vRM; varying vec3 vOP;\n', vbegin: 'vC = aCol; vRM = aRM; vOP = position;',
+  fpars: `varying vec3 vC; varying vec2 vRM; varying vec3 vOP;
   const vec3 PAL[8] = vec3[8]( vec3(.02,.022,.025), vec3(.03,.06,.16), vec3(.28,.03,.025), vec3(.45,.46,.47), vec3(.02,.14,.12), vec3(.62,.33,.02), vec3(.02,.02,.02), vec3(.5,.52,.5) );`,
-  fcolor: 'float hId = fract( sin( dot( vIO.xz, vec2( 12.98, 78.23 ) ) ) * 4375.85 ); vec3 bc = vC.r < -0.5 ? PAL[ int( hId * 7.99 ) ] : vC; diffuseColor.rgb = bc * ( 0.9 + 0.2 * texture( uNoise, vWP.xz * 0.7 + vWP.y ).r );\nfloat snw = uSnow * smoothstep( 0.55, 0.85, normalize( cross( dFdx( vWP ), dFdy( vWP ) ) ).y ) * step( 0.5, length( vIO ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.85 ), snw );',
-  frough: 'roughnessFactor = mix( vRM.x, 0.8, snw );', giOff: 'vWP + gwN * 0.6',
+  fcolor: 'float hId = fract( sin( dot( vIO.xz, vec2( 12.98, 78.23 ) ) ) * 4375.85 ); vec3 bc = vC.r < -0.5 ? PAL[ int( hId * 7.99 ) ] : vC; if ( vRM.x > 0.86 && vRM.x < 0.96 && vRM.y < 0.01 ) bc *= 0.78 + 0.44 * texture( uNoise, vOP.xy * 3.0 + vOP.z ).r; diffuseColor.rgb = bc * ( 0.9 + 0.2 * texture( uNoise, vWP.xz * 0.7 + vWP.y ).r );\nfloat snw = uSnow * smoothstep( 0.55, 0.85, normalize( cross( dFdx( vWP ), dFdy( vWP ) ) ).y ) * step( 0.5, length( vIO ) ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.85 ), snw );',
+  frough: 'roughnessFactor = mix( vRM.x, 0.8, snw );', // 布料：褶皱与织纹（粗糙度 0.86–0.96 的部件）
+  fnormal: `if ( vRM.x > 0.86 && vRM.x < 0.96 && vRM.y < 0.01 ) { float an = atan( vOP.z, vOP.x ); float wr = texture( uNoise, vec2( vOP.y * 1.9 + an * 0.06, an * 0.09 + 0.3 ) ).r * 0.010 + texture( uNoise, vec2( vOP.y * 6.0 + vOP.x * 2.0, vOP.z * 5.0 + 0.7 ) ).r * 0.0035 + sin( ( vOP.y + vOP.x ) * 2400.0 ) * sin( ( vOP.y - vOP.z ) * 2400.0 ) * 0.00012 * smoothstep( 1.6, 0.4, length( vViewPosition ) ); vec3 sx = dFdx( - vViewPosition ), sy = dFdy( - vViewPosition ), r1 = cross( sy, normal ), r2 = cross( normal, sx ); float dt = dot( sx, r1 ); vec3 gd = sign( dt ) * ( dFdx( wr ) * r1 + dFdy( wr ) * r2 ); normal = normalize( max( abs( dt ), 1e-9 ) * normal - gd ); }`, giOff: 'vWP + gwN * 0.6',
 });
 { const f = propMat.onBeforeCompile; propMat.onBeforeCompile = (s, r) => { f.call(propMat, s, r); s.fragmentShader = s.fragmentShader.replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y * ( 1.0 - snw );').replace('totalEmissiveRadiance = emissive', 'totalEmissiveRadiance = vC.g > 1.5 ? vec3( 1.0, 0.72, 0.4 ) * uLit * 9.0 : vec3( 0.0 )').replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = vC.g > 1.5 ? vec3( 1.0, 0.72, 0.4 ) * uLit * 9.0 : vec3( 0.0 );'); }; }
 const RUB: C3 = [.018, .018, .02], CHR: C3 = [.62, .63, .65], BLK: C3 = [.025, .025, .027], ALU: C3 = [.5, .51, .52];
@@ -46,7 +47,7 @@ export function bikeParts(d: number, basket = true, paint: C3 = PAINT) {
   const o = B.front, hb = B.headB.clone().sub(o), ht = B.headT.clone().sub(o), up = ht.clone().sub(hb).normalize();
   for (const z of [-1, 1]) k.tube([hb.clone().add(V(0, 0, z * .045)), hb.clone().multiplyScalar(.45).add(V(-.02, 0, z * .05)), V(0, 0, z * .055)], [.013, .012, .008], P, s, .28, .25);
   k.tube([hb.clone().add(V(0, 0, -.05)), hb.clone().add(V(0, 0, .05))], .014, P, s, .28, .25); const st = ht.clone().addScaledVector(up, .13); k.tube([ht, st], .012, CHR, s, .2, 1);
-  const bar = [V(-.2, -.02, -.29), V(-.1, .0, -.285), V(.02, .035, -.21), V(.06, .03, -.1), V(.05, .02, 0), V(.06, .03, .1), V(.02, .035, .21), V(-.1, 0, .285), V(-.2, -.02, .29)].map(v => v.add(st)); k.tube(new THREE.CatmullRomCurve3(bar).getPoints(d > 1 ? 40 : 10), .011, CHR, s, .2, 1);
+  const bar = [V(-.17, -.02, -.33), V(-.085, .002, -.27), V(.02, .035, -.19), V(.06, .03, -.1), V(.05, .02, 0), V(.06, .03, .1), V(.02, .035, .19), V(-.085, .002, .27), V(-.17, -.02, .33)].map(v => v.add(st)); k.tube(new THREE.CatmullRomCurve3(bar).getPoints(d > 1 ? 40 : 10), .011, CHR, s, .2, 1);
   for (const z of [0, 8]) k.tube([bar[z], bar[z].clone().lerp(bar[z ? 7 : 1], .95)], .0165, [.05, .035, .028], s, .8);
   if (d > 1) { for (const z of [2, 6]) k.tube([bar[z], bar[z].clone().add(V(-.1, -.035, z === 2 ? -.05 : .05))], .005, CHR, 5, .25, 1); k.add(new THREE.SphereGeometry(.026, 14, 8, 0, 6.3, 0, 1.6), CHR, .12, 1, new THREE.Matrix4().setPosition(st.x + .035, st.y + .045, -.13)); k.box(hb.x + .06, hb.y + .04, 0, .05, .05, .06, CHR, .2, .8); }
   { const m = new Parts(); fender(m, .366, .35, 2.75, d > 1 ? 18 : 6, d > 1 ? P : BLK); k.g.push(...m.g); }

@@ -16,6 +16,10 @@
     "@types/three": "0.188.0",
     "typescript": "7.1.2",
     "vite": "8.4.5",
-    "vite-plugin-singlefile": "2.3.4"
+    "vite-plugin-singlefile": "2.3.4",
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "meshoptimizer": "1.2.0"
   }
 }

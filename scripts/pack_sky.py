@@ -17,6 +17,18 @@ for k,p in PRESETS.items():
     x=np.cos(E)*np.cos(da);yy=np.cos(E)*np.sin(da);z=np.sin(E);t=math.radians(p['tilt']);x2=x*math.cos(t)+z*math.sin(t);z2=-x*math.sin(t)+z*math.cos(t)
     E2=np.arcsin(np.clip(z2,-1,1));A2=np.arctan2(yy,x2)+saz
     c=[(E2/math.pi+.5)*h-.5,(A2/(2*math.pi)%1)*w-.5];o=np.stack([map_coordinates(a[...,i],c,order=1,mode='grid-wrap') for i in range(3)],-1)
+    if p.get('cirrus'):  # 薄卷云 + 低空暖色（HDRI 原片是晴空，云为程序生成）
+        rng=np.random.default_rng(p.get('seed',4));th=np.maximum(np.sin(E),.02);R0=1/(th+.055);X=R0*np.cos(E)*np.cos(AZ-.6);Y=R0*np.cos(E)*np.sin(AZ-.6)
+        def noise(u,v,n=512):
+            g=getattr(noise,'g',None)
+            if g is None:g=noise.g=gaussian_filter(rng.standard_normal((n,n)).astype(np.float32),1.0,mode='wrap');g/=g.std()
+            return map_coordinates(noise.g,[v%n,u%n],order=1,mode='grid-wrap')
+        wx=sum(noise(X*f*7+31*i,Y*f*7+17*i)/f for i,f in enumerate((1,2,4)))*.35;f1=sum(noise(X*fr*3.2+wx*3*fr**.5+i*53,Y*fr*15+wx*7*fr**.5+i*91)/fr**.85 for i,fr in enumerate((1,2.03,4.1,8.2,16.5,33)))
+        big=sum(noise(X*fr*2.6+i*11+200,Y*fr*4.2+i*23+90)/fr for i,fr in enumerate((1,2,4)));dn=np.clip((big*.62+f1*.36-p['cirrus'][0])*.55,0,1)**1.25*np.clip((np.sin(E)-.015)/.16,0,1)*p['cirrus'][1]
+        sd=np.array([math.sin(math.radians(p['az']))*math.cos(sel+t),math.cos(math.radians(p['az']))*math.cos(sel+t),math.sin(sel+t)]);cs=np.sin(AZ)*np.cos(E)*sd[0]+np.cos(AZ)*np.cos(E)*sd[1]+np.sin(E)*sd[2]
+        ed=np.degrees(E)[...,None];r8=int((9.5-LO)/(90-LO)*H);bl=np.clip((9.5-ed)/6,0,1);bl=bl*bl*(3-2*bl);o=o*(1-bl)+gaussian_filter(o[r8],(30,0),mode='wrap')[None]*(1+.10*np.clip(9.5-ed,0,10)/9.5)*bl  # 地平线附近用 9.5° 的亮度延伸，去掉倾斜造成的脏带
+        sw=np.clip(cs*.5+.5,0,1)[...,None]**2;w=np.array(p['warm'],np.float32)*sw+np.array(p['anti'],np.float32)*(1-sw);lu=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];k1=np.exp(-np.maximum(np.sin(E),0)*6.0)[...,None]*(.5+.42*sw);o=o*(1-k1)+lu*w*k1
+        L0=S/math.pi*.30;cc=L0*(.42+1.9*np.exp((cs-1)*9)+.6*np.clip(cs,0,1)**4)[...,None]+o*.55;a_=np.clip(dn,0,.9)[...,None];o=(o*(1-a_*.72)+cc*a_).astype(np.float32)
     mx=float(o.max());enc=np.clip(o/mx,0,1)**(1/3)
     Image.fromarray((enc[::-1]*255+.5).astype(np.uint8)).save(f'assets/sky/{k}.avif',quality=72,subsampling='4:4:4',speed=5)
     ev=e[:,None];d=np.cos(ev)*(math.radians(90-LO)/H)*(2*math.pi/W);up=ev[:,0]>0
