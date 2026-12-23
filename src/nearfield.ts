@@ -16,3 +16,13 @@ export class Near {
   }
   update(x: number, y: number) { this.c.value.set(x, -y); this.g.visible = U.uSeason.value < 1.5; this.l.visible = U.uSeason.value < 1.5; }
 }
+
+/** 飘雪：一盒雪花随相机环绕，近大远小，慢速飘落 */
+export class Snow {
+  m: THREE.Points; u = { t: { value: 0 }, c: { value: new THREE.Vector3() }, h: { value: 720 }, amb: { value: new THREE.Color(1, 1, 1) } };
+  constructor(grp: THREE.Object3D, n: number) {
+    const R = rng(31), p = new Float32Array(n * 3), k = new Float32Array(n * 2); for (let i = 0; i < n; i++) { p[i * 3] = R() * 24; p[i * 3 + 1] = R() * 12; p[i * 3 + 2] = R() * 24; k[i * 2] = R(); k[i * 2 + 1] = R(); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aK', new THREE.BufferAttribute(k, 2));
+    this.m = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, vertexShader: `attribute vec2 aK; uniform float t, h; uniform vec3 c; varying float vA; void main() { vec3 B = vec3( 24.0, 12.0, 24.0 ), q = position; q.y -= t * ( 0.55 + 0.45 * aK.x ); q.x += t * 0.35 + 0.35 * sin( t * ( 0.5 + aK.y ) + aK.x * 40.0 ); q.z += 0.35 * cos( t * ( 0.4 + aK.x * 0.7 ) + aK.y * 40.0 ); q = mod( q - c + B * 0.5, B ) - B * 0.5; float d = length( q ); vec4 v = viewMatrix * vec4( q + c, 1.0 ); gl_Position = projectionMatrix * v; float s = ( 0.010 + 0.014 * aK.y ) * h * projectionMatrix[ 1 ][ 1 ] * 0.5 / max( - v.z, 0.1 ); vA = min( 1.0, s / 1.6 ) * smoothstep( 0.35, 1.2, d ) * ( 1.0 - smoothstep( 9.0, 12.0, d ) ) * 0.85; gl_PointSize = clamp( s, 1.6, 14.0 ); }`, fragmentShader: `uniform vec3 amb; varying float vA; void main() { float r = length( gl_PointCoord - 0.5 ) * 2.0; float a = vA * ( 1.0 - smoothstep( 0.35, 1.0, r ) ); if ( a < 0.01 ) discard; gl_FragColor = vec4( amb, a ); }` })); this.m.frustumCulled = false; this.m.visible = false; this.m.renderOrder = 9; grp.add(this.m);
+  }
+  update(cam: THREE.PerspectiveCamera, on: boolean, dt: number) { this.m.visible = on; if (!on) return; this.u.t.value += dt; this.u.c.value.copy(cam.position); this.u.h.value = innerHeight * Math.min(devicePixelRatio, 1.5); }
+}

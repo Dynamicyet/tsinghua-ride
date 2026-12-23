@@ -4,3 +4,8 @@ matplotlib==3.10.8
 Pillow
 scipy==1.18.1
 mapbox_earcut
+scikit-image==0.26.0
+fonttools==4.69.1
+brotli==1.2.1
+numpy
+requests

@@ -27,6 +27,13 @@ for k,p in PRESETS.items():
         o=np.maximum(g,0)**3
     if p.get('cloud'):  # 云提亮偏暖，蓝天加饱和
         cl_=np.clip(1-(o[...,2]-o[...,0])/np.maximum(o[...,2],1e-4)*1.9,0,1)[...,None];cl_=cl_*np.clip((np.degrees(E)-1)/5,0,1)[...,None];l0=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];m0=np.percentile(l0[cl_>.6],70);lk=np.clip((m0/np.maximum(l0,1e-4))**.62,.6,3.2);o=o*(1-cl_+cl_*lk*np.array(p['cloud'],np.float32));lu=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];o=np.maximum(lu+(o-lu)*(1+.25*(1-cl_)),0)
+    if p.get('cloud'):  # 比同高度晴空更暗的灰丝换回蓝天：每行取晴空像素的中位色
+        sat=(o[...,2]-o[...,0])/np.maximum(o[...,2],1e-4);ref=np.zeros((H,3),np.float32);ok=np.zeros(H,bool)
+        for r in range(H):
+            q=o[r][sat[r]>np.percentile(sat[r],70)]
+            if e[r]>math.radians(3):ref[r]=np.median(q,0);ok[r]=True
+        i0=np.argmax(ok);ref[:i0]=ref[i0];ref=gaussian_filter(ref,(25,0),mode='nearest')[:,None];g=np.clip((np.degrees(E)-4)/8,0,1)[...,None];l0=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];lr=(ref@np.array([.2126,.7152,.0722],np.float32))[...,None]
+        k3=np.clip((1.55-l0/lr)/.5,0,1)*g;k3=k3*k3*(3-2*k3);o=o*(1-k3)+ref*np.maximum(l0/lr,.92)**.5*k3
     if p.get('warm'):  # 傍晚低空偏金色
         sd=np.array([math.sin(math.radians(p['az']))*math.cos(sel_),math.cos(math.radians(p['az']))*math.cos(sel_),math.sin(sel_)]);cs=np.sin(AZ)*np.cos(E)*sd[0]+np.cos(AZ)*np.cos(E)*sd[1]+np.sin(E)*sd[2]
         sw=np.clip(cs*.5+.5,0,1)[...,None]**2;w=np.array(p['warm'],np.float32)*sw+np.array(p['anti'],np.float32)*(1-sw);lu=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];k1=np.exp(-np.maximum(np.sin(E),0)*7.0)[...,None]*(.42+.45*sw);o=o*(1-k1)+lu*w*k1
