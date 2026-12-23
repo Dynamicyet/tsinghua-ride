@@ -2,7 +2,7 @@
 在网页里骑自行车逛清华大学校园。道路、建筑、水面的位置和轮廓来自 OpenStreetMap，二校门是坐标原点，1 单位 = 1 米。
 
 ## 怎么运行
-**玩**：下载 `dist/index.html`（约 32 MB，一个文件，不用联网），双击用电脑版 Chrome 打开。第一次载入要等几秒。
+**玩**：[点这里下载 index.html](https://github.com/Dynamicyet/tsinghua-ride/blob/main/dist/index.html)，在打开的页面右上角点下载图标（约 35 MB，一个文件，玩的时候不用联网），再双击它，用电脑版 Chrome 打开。第一次载入要等几秒。
 
 | 按键 | 作用 |
 |---|---|
