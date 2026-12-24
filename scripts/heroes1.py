@@ -228,7 +228,7 @@ def xuetang():
         for u in(0.02,L-.02):  # 转角白石隅
             for k in range(12):
                 w_=.62 if k%2 else .42;u0,u1=(0,w_) if u<1 else(L-w_,L);zz=z0+.2+k*.72;q=[T(u0,.05,zz),T(u1,.05,zz),T(u1,.05,zz+.62),T(u0,.05,zz+.62)];h.quad(*q,W);b0=[T(u0,0,zz),T(u1,0,zz),T(u1,0,zz+.62),T(u0,0,zz+.62)];[h.quad(b0[e],b0[(e+1)%4],q[(e+1)%4],q[e],W) for e in range(4)]
-    h.mould(R,[(0,z0+fh-.1),(.1,z0+fh-.06),(.13,z0+fh+.12),(0,z0+fh+.2)],W);h.mould(R,[(0,eav-.95),(.08,eav-.92),(.08,eav-.6),(.16,eav-.55),(.2,eav-.36),(.55,eav-.3),(.58,eav-.1),(.68,eav),(.2,eav+.06)],W);RT=tint(RED,.92,.82,.8);h.roof(ring_offset(R,.5),eav,.68,RT,step=1.1)
+    h.mould(R,[(0,z0+fh-.1),(.1,z0+fh-.06),(.13,z0+fh+.12),(0,z0+fh+.2)],W);h.mould(R,[(0,eav-.95),(.08,eav-.92),(.08,eav-.6),(.16,eav-.55),(.2,eav-.36),(.55,eav-.3),(.58,eav-.1),(.68,eav),(.2,eav+.06)],W);RT=tint(RED,.66,.52,.50);h.roof(ring_offset(R,.5),eav,.68,RT,step=1.1)
     # 山形小塔楼（两端）
     def tower(cx,cy,ang,s,zt):
         c,q=math.cos(ang),math.sin(ang);r=[(cx+x*c-y*q,cy+x*q+y*c) for x,y in((-s,-s),(s,-s),(s,s),(-s,s))]
@@ -238,11 +238,17 @@ def xuetang():
     a,b=R[0],R[1];L=math.dist(a,b);yf=-1.1;xs=5.2;zc=eav+1.35
     h.quad((a[0],a[1],0),(b[0],b[1],0),(b[0],b[1],eav-.5),(a[0],a[1],eav-.5),B)
     for s in(-1,1):x=s*(L/2-1.3);h.wall((x-1.0,-.06),(x+1.0,-.06),z0,eav-.9,[dict(c=1.0,w=.9,z=z0+.8,h=2.5,d=.25,fill=('pane',7)),dict(c=1.0,w=.9,z=z0+fh+.8,h=2.5,d=.25,fill=('pane',7))],W)
-    h.wall((-xs,yf),(xs,yf),0,5.45,[dict(k='arch',c=xs,w=2.3,z=.45,h=3.7,d=.7,fill=tint(BRONZE,.1,.045,.03),rev=W,rise=1.0)]+[dict(c=xs+s*3.35,w=.95,z=1.9,h=2.1,d=.25,fill=('pane',7)) for s in(-1,1)],W);h.wall((-xs,1),(-xs,yf),0,zc,[],W);h.wall((xs,yf),(xs,1),0,zc,[],W);h.box(-xs-.1,xs+.1,yf-.1,0,0,.75,GRAN)
+    wq=3.6;GP=tint(GBRICK,.80,.80,.85)  # 照片：白石中段两侧各一条灰砖墩
+    h.wall((-wq,yf),(wq,yf),0,5.45,[dict(k='arch',c=wq,w=2.3,z=.45,h=3.7,d=.7,fill=tint(BRONZE,.1,.045,.03),rev=W,rise=1.0)]+[dict(c=wq+s*2.35,w=.8,z=1.9,h=2.0,d=.25,fill=('pane',7)) for s in(-1,1)],W)
+    for s in(-1,1):
+        a_,b_=sorted((s*wq,s*xs));h.wall((a_,yf+.16),(b_,yf+.16),0,zc-1.3,[],GP);h.wall(*(((s*wq,yf+.16),(s*wq,yf)) if s>0 else((s*wq,yf),(s*wq,yf+.16))),0,zc-1.3,[],W)
+        h.box(s*2.35-.55,s*2.35+.55,yf-.07,yf+.02,1.72,1.9,W,True);h.box(s*2.35-.52,s*2.35+.52,yf-.06,yf+.02,3.9,4.12,W,True);h.box(s*1.55-.1,s*1.55+.1,yf-.32,yf-.02,3.25,3.75,tint(DARK,.1,.1,.1),True)
+        for z in(5.3,zc-1.55):h.box(a_-.06,b_+.06,yf+.04,yf+.2,z,z+.3,W,True)
+    h.wall((-xs,1),(-xs,yf+.16),0,zc,[],GP);h.wall((xs,yf+.16),(xs,1),0,zc,[],GP);h.box(-xs-.06,xs+.06,yf+.06,0,0,.75,GRAN);h.box(-wq-.06,wq+.06,yf-.1,0,0,.75,GRAN)
     for x in(-.58,.58):[h.box(x-.42,x+.42,yf+.62,yf+.68,z,z+dz,tint(BRONZE,.14,.06,.035),True) for z,dz in((.75,.9),(1.85,1.5))]
-    h.mould([(-xs,0),(-xs,yf),(xs,yf),(xs,0)],[(0,5.25),(.12,5.3),(.18,5.5),(.32,5.56),(.34,5.72),(0,5.78)],W,closed=False)
+    h.mould([(-wq,.2),(-wq,yf),(wq,yf),(wq,.2)],[(0,5.25),(.12,5.3),(.18,5.5),(.32,5.56),(.34,5.72),(0,5.78)],W,closed=False)
     zl=5.75;ry=yf+2.0;lw=3.0  # 二层凹廊
-    for s in(-1,1):a_,b_=sorted((s*lw,s*xs));h.wall((a_,yf),(b_,yf),zl,zc-1.3,[],W);h.wall(*(((s*lw,ry),(s*lw,yf)) if s>0 else((s*lw,yf),(s*lw,ry))),zl,zc-1.3,[],W)
+    for s in(-1,1):a_,b_=sorted((s*lw,s*wq));h.wall((a_,yf),(b_,yf),zl,zc-1.3,[],W);h.wall(*(((s*lw,ry),(s*lw,yf)) if s>0 else((s*lw,yf),(s*lw,ry))),zl,zc-1.3,[],W)
     h.wall((-lw,ry),(lw,ry),zl,zc-1.3,[dict(k='arch',c=lw+x,w=1.7,z=zl+.1,h=3.6,d=.3,fill=('pane',7),rise=.5) for x in(-1.35,1.35)],W);h.slab([(-lw,yf),(lw,yf),(lw,ry),(-lw,ry)],zl,W);h.slab([(-lw,yf),(lw,yf),(lw,ry),(-lw,ry)],zc-1.35,W,up=False)
     for x in(-2.7,-2.1,2.1,2.7):h.box(x-.24,x+.24,yf-.1,yf+.4,zl,zl+1.0,W);h.rev(x,yf+.15,[(.22,zl+1),(.24,zl+1.06),(.19,zl+1.12),(.185,zl+2.2),(.16,zc-1.75),(.16,zc-1.7),(.24,zc-1.55)],W,18);h.box(x-.24,x+.24,yf-.09,yf+.39,zc-1.55,zc-1.35,W,True)
     h.box(-1.9,1.9,yf-.02,yf+.22,zl+.85,zl+1.0,W,True);h.box(-1.9,1.9,yf-.02,yf+.22,zl,zl+.14,W)

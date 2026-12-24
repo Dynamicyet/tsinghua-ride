@@ -136,7 +136,7 @@ def croof(h,x0,x1,y0,y1,z,rise,over=.95,seg=7,ridge=True,wall=None,m=TUBE,raft=T
     for sg in(-1,1) if raft else():  # 椽头
         yb=mid+sg*(E-.12)
         for k in range(int((x1-x0+2*over)/.24)):x=x0-over+.15+k*.24;h.box(x-.045,x+.045,min(yb,yb-sg*.75),max(yb,yb-sg*.75),zf(0)-.27,zf(0)-.18,mat('blank',(.05,.16,.12),False),True)
-def chall(h,x0,x1,y0,y1,front=(-1,),bays=5,z0=.45,eh=3.6,rise=2.5,plaque=None,gb=GBRICK,porch=1.4,over=.95,lite=False):
+def chall(h,x0,x1,y0,y1,front=(-1,),bays=5,z0=.45,eh=3.6,rise=2.5,plaque=None,gb=GBRICK,porch=1.4,over=.95,lite=False,openc=False):
     """中式厅堂：台基、山墙、檐柱、隔扇、彩画额枋、筒瓦顶。front=-1 朝 -y，1 朝 +y"""
     h.box(x0-.7,x1+.7,y0-.9,y1+.9,0,z0,tint(GRAN,.95,.95,.93));t=.45;h.box(x0,x0+t,y0,y1,z0,z0+eh,gb,top=False);h.box(x1-t,x1,y0,y1,z0,z0+eh,gb,top=False);bw=(x1-x0-.3)/bays;pat=[(.03,.09,.2),(.03,.17,.12),(.1,.17,.28)]
     for sg in(-1,1):
@@ -153,6 +153,7 @@ def chall(h,x0,x1,y0,y1,front=(-1,),bays=5,z0=.45,eh=3.6,rise=2.5,plaque=None,gb
             for a in range(9):xx=cx-bw*.47+a*bw*.94/8;h.box(xx-.018,xx+.018,yf-sg*.2-.015,yf-sg*.2+.015,z0+eh-.8,z0+eh-.42,mat('blank',(.05,.2,.15),False))
             for zz in(-.8,-.62):h.box(cx-bw*.47,cx+bw*.47,yf-sg*.2-.02,yf-sg*.2+.02,z0+eh+zz,z0+eh+zz+.04,mat('blank',(.05,.2,.15),False),True)
             c0,c1=cx-bw*.47,cx+bw*.47;p0,p1=((c0,yw),(c1,yw)) if sg<0 else((c1,yw),(c0,yw));L=c1-c0;mid=k==bays//2
+            if openc:continue
             if mid:h.wall(p0,p1,z0,z0+eh,[dict(c=L*(j+.5)/4,w=L/4-.1,z=z0+1.0,h=1.75,d=.04,fill=('pane',12)) for j in range(4)]+[dict(c=L*(j+.5)/3,w=L/3-.12,z=z0+2.95,h=.5,d=.04,fill=('pane',12)) for j in range(3)],WOODR)
             else:h.wall(p0,p1,z0,z0+.95,[],gb);h.wall(p0,p1,z0+.95,z0+eh,[dict(c=L*(j+.5)/3,w=L/3-.16,z=z0+1.08,h=1.65,d=.04,fill=('pane',12)) for j in range(3)]+[dict(c=L*(j+.5)/3,w=L/3-.16,z=z0+2.95,h=.5,d=.04,fill=('pane',12)) for j in range(3)],WOODR)
             if mid:
@@ -160,7 +161,8 @@ def chall(h,x0,x1,y0,y1,front=(-1,),bays=5,z0=.45,eh=3.6,rise=2.5,plaque=None,gb
                     u=(L*(j+.5)/4);q=p0[0]+(1 if sg<0 else -1)*u
                     for zz,r in((.45,.17),):
                         pts=[(q+(-1 if sg>0 else 1)*r*math.cos(t),z0+zz+r*.8*math.sin(t)) for t in np.linspace(0,2*math.pi,14,endpoint=False)];h.plane((0,yw+sg*.02,0),(1 if sg<0 else -1,0,0),(0,0,1),[(a if sg<0 else -a,b) for a,b in pts],[],GOLD)
-        for k in range(bays+1):cx=x0+.15+bw*k;h.box(cx-.13,cx+.13,yw-.14,yw+.14,z0,z0+eh,RC)
+        if not openc:
+            for k in range(bays+1):cx=x0+.15+bw*k;h.box(cx-.13,cx+.13,yw-.14,yw+.14,z0,z0+eh,RC)
         if plaque and plaque[1]==sg:
             y=yf+sg*.34;c=(x0+x1)/2;s=1 if sg<0 else -1;n=len(plaque[0]);w=n*.33+.25;h.box(c-w,c+w,min(y,y-sg*.1),max(y,y-sg*.1),z0+eh-1.4,z0+eh-.46,mat('blank',(.72,.66,.5),False),True);h.mould([(c-w,min(y,y-sg*.1)),(c+w,min(y,y-sg*.1)),(c+w,max(y,y-sg*.1)),(c-w,max(y,y-sg*.1))],[(.05,z0+eh-1.46),(.05,z0+eh-1.4),(0,z0+eh-1.4)],WOODR);h.text(plaque[0],(c-s*(n-1)*.31,y,z0+eh-.93),(s,0,0),(0,0,1),.6,BLACK,1.03,d=.01)
     croof(h,x0,x1,y0,y1,z0+eh+.12,rise,over=over,wall=gb,seg=4 if lite else 7,raft=not lite)
@@ -208,9 +210,25 @@ def gongzi():
         (31.5,14.6,29.6,6.6,7.5,(-1,),7),(43,8,10.5,8.0,-82.5,(-1,),3),(33,-4.6,25,7.0,7.5,(-1,),7),(42.7,-13.5,16.5,6.6,-82.5,(-1,),5),(34,-28,24.5,7.6,7.5,(1,),7),
         (46.7,-41,17.5,6.8,-82,(-1,),5),(36,-49.3,15.4,6.6,7.5,(-1,1),5),(39.5,-65.8,26,6.4,7.5,(1,),7),(-83.5,-31,19.6,8.4,9,(-1,),5)):
         h.X=(math.radians(an),cx,cy);chall(h,-L/2,L/2,-D_/2,D_/2,fr,nb,z0=.3,eh=3.05,rise=D_*.29,porch=.9,over=.75,lite=True);h.rect(-L/2-.5,L/2+.5,-D_/2-.6,D_/2+.6)
-    an=7.4;h.X=(math.radians(an),9.45,-70.8);chall(h,-15.4,15.4,-4.6,4.6,(-1,1),7,z0=.35,eh=3.5,rise=2.7,plaque=('園華清',-1),porch=1.6)
+    # 临路大门（照片）：中间三开间敞厅，两侧灰砖房和外撇的八字墙，门前石狮、红花盆
+    an=7.4;h.X=(math.radians(an),9.45,-70.8);G2=tint(GBRICK,.92,.90,.90);chall(h,-5.9,5.9,-4.2,4.2,(-1,1),3,z0=.35,eh=3.6,rise=2.7,plaque=('園華清',-1),porch=1.6,gb=G2,openc=True)
+    h.slab([(-5.9,-4.2),(5.9,-4.2),(5.9,4.2),(-5.9,4.2)],3.94,mat('blank',(.10,.035,.025),False),up=False)
+    for s in(-1,1):
+        a,b=sorted((s*2.05,s*5.4));h.box(a,b,.9,1.15,.35,3.2,G2,True);h.box(a+.25,b-.25,.82,.9,1.2,2.8,mat('blank',(.62,.60,.55),False),True);h.box(a+.17,b-.17,.84,.9,1.12,2.88,WOODR,True)
+        for yy in(-1.4,1.7):h.rev(s*1.95,yy,[(.15,.35),(.15,3.95)],RC,14)
+        x0,x1=sorted((s*6.3,s*15.4));chall(h,x0,x1,-3.4,4.2,(1,),3,z0=.3,eh=3.0,rise=2.2,porch=.9,over=.6,gb=G2,lite=True)
+        for k in range(3):  # 倒座后檐墙上的方框线脚
+            c=x0+(x1-x0)*(k+.5)/3;w_=(x1-x0)/3-.7
+            for q0,q1,z0_,z1_ in((c-w_/2,c+w_/2,.9,1.0),(c-w_/2,c+w_/2,2.6,2.7),(c-w_/2,c-w_/2+.1,.9,2.7),(c+w_/2-.1,c+w_/2,.9,2.7)):h.box(q0,q1,-3.46,-3.38,z0_,z1_,tint(G2,.8,.8,.8),True)
+        A,B_=np.array((s*6.1,-4.4)),np.array((s*11.6,-9.4));d=(B_-A)/np.hypot(*(B_-A));nn=np.array((d[1],-d[0]));t_=.24;q=[A-nn*t_,B_-nn*t_,B_+nn*t_,A+nn*t_];q=q if Polygon(q).exterior.is_ccw else q[::-1]
+        for i_ in range(4):h.wall(q[i_],q[(i_+1)%4],0,3.0,[],G2)
+        h.mould(q,[(.06,0),(.06,.55),(0,.6)],GRAN);h.mould(q,[(0,2.72),(.07,2.76),(.07,2.86),(.16,2.92),(.16,3.02)],tint(G2,.85,.85,.85))
+        o=[q_ for q_ in ring_offset(q,.34)];h.roof(o,3.02,.62,TUBE,step=.6);h.solid(q)
+        x,y=s*2.6,-4.75;h.rev(x,y,[(0,.35),(.20,.35),(.25,.5),(.33,.82),(.36,.86),(.36,.92),(.30,.92),(0,.88)],mat('blank',(.42,.035,.03),False),18)
+        h.rev(x,y,[(0,.86),(.22,.98),(.40,1.22),(.44,1.45),(.34,1.68),(.14,1.80),(0,1.82)],mat('grass',(.62,.95,.55),False),16)
     for s in(-1,1):lion(h,s*4.0,-7.6,s);h.rect(s*4.0-.55,s*4.0+.55,-8.4,-6.8)
-    h.rect(-15.9,15.9,-5.3,5.3);h.X=None
+    for s in(-1,1):a,b=sorted((s*6.0,s*15.9));h.rect(a,b,-4.2,4.9);a,b=sorted((s*2.0,s*5.5));h.rect(a,b,.8,1.2)
+    h.X=None
     h.rect(-14,14,-16.3,-4.1);h.rect(-3.4,3.4,-5,5);h.rect(-14.3,14.3,3.5,15.5);return h
 def guyue():
     h=H('guyue',-207.4,166.7,184,res=1024);chall(h,-8.5,8.5,-13.5,-6.8,(-1,1),5,eh=3.2,rise=2.1,plaque=('堂月古',-1),porch=1.1);chall(h,-9,9,5.8,13.6,(-1,),5,eh=3.4,rise=2.4)
@@ -320,6 +338,70 @@ def library():
         h.rev(X,y0-.17,[(0,G+3.0),(.15,G+3.06),(.215,G+3.22),(.15,G+3.38),(0,G+3.44)],GL,14)
     h.box(-3.6,3.6,y0-.35,y0,0,G+.55,ST);h.box(-3.65,3.65,y0-.42,y0+.07,G+.53,G+.67,W,True)
     h.solid(R);h.solid(K);h.rect(-9.8,9.8,y0-.4,f);return h
-B={'mainb':mainb,'newhall':newhall,'museum':museum,'gym':gym,'observatory':observatory,'gongzi':gongzi,'guyue':guyue,'tings':tings,'library':library}
+def westgym():
+    """西体育馆：平面 OSM；东立面按官网正面照（中部三联山墙与弧窗、石柱廊平台、两翼四坡顶、天窗），高度按照片比例推算"""
+    h=H('westgym',-233.65,451.05,85.6,res=2048);O=[(-316.6,463.2),(-313.9,427.9),(-308.1,428.3),(-307.7,423.1),(-253.8,427.3),(-252.7,412.9),(-235.3,414.2),(-237.0,435.6),(-232.5,436.0),(-234.8,466.1),(-238.9,465.8),(-240.3,484.7),(-258.0,483.3),(-257.2,472.2),(-282.4,470.3),(-282.0,465.9)];R=[h.loc(*p) for p in O]
+    if not Polygon(R).exterior.is_ccw:R=R[::-1]
+    B=tint(RBRICK,.98,1.12,1.08);S=tint(STONE,.78,.76,.72);G_=tint(GREY,1.02,.94,.84);ev=7.6;n=len(R);cx=15.1
+    front=lambda a,b:abs(a[1])<.6 and abs(b[1])<.6 and abs(a[0]-b[0])>20
+    body=Polygon(R).difference(Polygon([(-cx,-2),(cx,-2),(cx,4.2),(-cx,4.2)])).buffer(0)
+    P=list(body.exterior.coords)[:-1];P=P if body.exterior.is_ccw else P[::-1];n=len(P)
+    for i in range(n):
+        a,b=P[i],P[(i+1)%n];L=math.dist(a,b);m=np.add(a,b)/2
+        if abs(m[1]-4.2)<.4 and abs(m[0])<4:continue
+        nb=0 if L<3.2 else max(1,round((L-1)/3.6));bw=(L-1)/max(nb,1);op=[]
+        for k in range(nb):
+            c=.5+bw*(k+.5)
+            for z,hh in((1.3,2.0),(4.7,1.9)):op+=[dict(c=c+e*.52,w=.86,z=z,h=hh,d=.24,fill=('pane',10),rev=B) for e in(-1,1)]
+        h.wall(a,b,-1.4,ev-.1,op,B,uvo=i*4.7);d=np.subtract(b,a)/L;nn=np.array([d[1],-d[0]]);T=lambda u,o,z:(a[0]+d[0]*u+nn[0]*o,a[1]+d[1]*u+nn[1]*o,z)
+        def bx(u0,u1,z0,z1,o,m_):
+            q=[T(u0,o,z0),T(u1,o,z0),T(u1,o,z1),T(u0,o,z1)];p=[T(u0,0,z0),T(u1,0,z0),T(u1,0,z1),T(u0,0,z1)];h.quad(*q,m_)
+            for e in range(4):h.quad(p[e],p[(e+1)%4],q[(e+1)%4],q[e],m_)
+        for k in range(nb):
+            c=.5+bw*(k+.5)
+            for z in(1.18,4.58):bx(c-1.05,c+1.05,z,z+.13,.09,S)
+            for z in(3.3,6.6):bx(c-1.0,c+1.0,z,z+.24,.03,tint(B,.82,.8,.8))
+        bx(-.05,L+.05,-1.4,.75,.07,GRAN);bx(0,L,3.95,4.12,.05,S);bx(0,L,ev-.75,ev-.6,.05,S)
+        for k in range(int(L/.9)):u=.45+k*.9;bx(u-.07,u+.07,ev-.36,ev-.14,.55,tint(WOODR,.5,.62,.5))
+    E=body.buffer(.8,join_style=2);E=E.difference(Polygon([(-cx,-3),(cx,-3),(cx,4.1),(-cx,4.1)]));e=list(max(getattr(E,'geoms',[E]),key=lambda q:q.area).exterior.coords)[:-1]
+    h.mould(P,[(0,ev-.16),(.74,ev-.12),(.8,ev-.1),(.8,ev+.04),(.74,ev+.06)],tint(S,.8,.74,.66));h.roof(e,ev+.05,.46,G_,step=1.7)
+    # 中部体块
+    yf=4.2;zt=9.9;pk=11.9;W3=2*cx/3;op=[]
+    for k in range(3):c=cx+(k-1)*W3;op+=[dict(k='arch',c=c,w=5.6,z=6.5,h=2.8,d=.45,fill=('pane',10),rev=B)]
+    for k in range(9):op+=[dict(c=2*cx*(k+.5)/9,w=2.0,z=.9,h=2.6,d=.3,fill=('pane',10),rev=B)]
+    h.wall((-cx,yf),(cx,yf),-1.4,zt-.6,op,B)
+    for k in range(3):  # 三联折线山墙 + 砖券
+        c=(k-1)*W3;w=W3/2;pr=[(c-w,zt-.6),(c+w,zt-.6),(c+w,zt),(c+w*.55,zt+.25),(c,pk),(c-w*.55,zt+.25),(c-w,zt)];h.plane((0,yf,0),(1,0,0),(0,0,1),pr,[],B)
+        for a,b in zip(pr[2:6],pr[3:7]):
+            for y0,y1 in((yf-.16,yf+.9),):h.quad((a[0],y0,a[1]),(a[0],y1,a[1]),(b[0],y1,b[1]),(b[0],y0,b[1]),S);h.quad((b[0],y0,b[1]),(b[0],y0,b[1]-.26),(a[0],y0,a[1]-.26),(a[0],y0,a[1]),S);h.quad((a[0],yf,a[1]-.26),(a[0],y0,a[1]-.26),(b[0],y0,b[1]-.26),(b[0],yf,b[1]-.26),S)
+        q=[(math.cos(t),math.sin(t)) for t in np.linspace(math.pi,0,21)]
+        for r0,r1,y in((2.84,3.1,yf-.06),(3.1,3.34,yf-.12)):
+            for i in range(20):p=lambda r,j,yy:(c+q[j][0]*r,yy,6.5+q[j][1]*r);h.quad(p(r0,i,y),p(r0,i+1,y),p(r1,i+1,y),p(r1,i,y),tint(B,.86,.82,.8));h.quad(p(r1,i,y),p(r1,i+1,y),p(r1,i+1,yf),p(r1,i,yf),B)
+        h.box(c-2.95,c+2.95,yf-.12,yf+.02,6.36,6.5,S,True)
+    # 体块屋顶：双坡（屋脊沿 x），东坡带大天窗，两端出山墙
+    y1=27.;ym=(yf+y1)/2;zr=15.4;z0=zt-.3
+    h.quad((-cx,yf+.3,z0),(cx,yf+.3,z0),(cx,ym,zr),(-cx,ym,zr),G_,[(0,0),(2*cx,0),(2*cx,12.9),(0,12.9)]);h.quad((cx,y1,z0-.5),(-cx,y1,z0-.5),(-cx,ym,zr),(cx,ym,zr),G_,[(0,0),(2*cx,0),(2*cx,12.9),(0,12.9)])
+    sl=(zr-z0)/(ym-yf-.3)
+    for (ya,yb,o,m_) in((ym-5.4,ym-1.2,.28,mat('blank',(.10,.22,.22),False)),):
+        q=lambda x,y,dz:(x,y,z0+sl*(y-yf-.3)+dz);h.quad(q(-11.5,ya,o),q(11.5,ya,o),q(11.5,yb,o),q(-11.5,yb,o),m_);h.quad(q(-11.5,ya,0),q(11.5,ya,0),q(11.5,ya,o),q(-11.5,ya,o),DARK);h.quad(q(11.5,ya,0),q(11.5,yb,0),q(11.5,yb,o),q(11.5,ya,o),DARK);h.quad(q(-11.5,yb,0),q(-11.5,ya,0),q(-11.5,ya,o),q(-11.5,yb,o),DARK)
+        for i in range(24):x=-11.5+i*23/23;h.quad(q(x-.04,ya,o+.05),q(x+.04,ya,o+.05),q(x+.04,yb,o+.05),q(x-.04,yb,o+.05),tint(DARK,.35,.42,.42))
+    h.box(-cx-.1,cx+.1,ym-.8,ym+.8,zr-.35,zr+.25,G_)
+    for s in(-1,1):
+        x=s*cx;pr=[(yf,0),(y1,0),(y1,z0+.5),(ym+1.6,zr+.9),(ym-1.6,zr+.9),(yf,z0+.7)];pp=[(y,z) for y,z in pr]
+        for xx,sg in((x+s*.25,s),(x-s*.25,-s)):h.plane((xx,0,0),(0,sg,0),(0,0,1),[(sg*y,z) for y,z in(pp if sg>0 else pp[::-1])],[],B)
+        for a,b in zip(pr[2:],pr[3:]+pr[:0]):h.quad((x-.32,a[0],a[1]),(x-.32,b[0],b[1]),(x+.32,b[0],b[1]),(x+.32,a[0],a[1]),S);h.quad((x+.32,a[0],a[1]-.2),(x+.32,a[0],a[1]),(x+.32,b[0],b[1]),(x+.32,b[0],b[1]-.2),S);h.quad((x-.32,b[0],b[1]-.2),(x-.32,b[0],b[1]),(x-.32,a[0],a[1]),(x-.32,a[0],a[1]-.2),S)
+        h.quad(*(((x-.25,yf,-1.4),(x+.25,yf,-1.4),(x+.25,yf,z0+.7),(x-.25,yf,z0+.7))),B)
+    # 石柱廊与平台栏杆
+    zp=4.15;h.box(-cx-.2,cx+.2,-.1,yf,-1.4,.36,GRAN);h.slab([(-cx,0),(cx,0),(cx,yf),(-cx,yf)],zp,tint(S,.9,.88,.84),up=False);h.box(-cx-.1,cx+.1,-.15,yf,zp,zp+.42,S,True);h.mould([(-cx-.1,yf),(-cx-.1,-.15),(cx+.1,-.15),(cx+.1,yf)],[(0,zp+.2),(.12,zp+.26),(.14,zp+.42),(0,zp+.46)],S,closed=False)
+    for i in range(11):
+        x=-cx+.45+i*(2*cx-.9)/10
+        for e in((-.28,.28) if 0<i<10 else(0,)):h.box(x+e-.17,x+e+.17,.12,.46,.36,.62,S);h.rev(x+e,.29,[(.155,.62),(.17,.66),(.145,.7),(.125,3.7),(.13,3.74),(.17,3.8)],S,12);h.box(x+e-.19,x+e+.19,.1,.48,3.8,zp,S,True)
+        h.box(x-.2,x+.2,-.08,.3,zp+.46,zp+1.42,S,True);h.box(x-.25,x+.25,-.13,.35,zp+1.42,zp+1.54,S,True)
+        if i<10:
+            x2=-cx+.45+(i+1)*(2*cx-.9)/10;h.box(x+.2,x2-.2,0,.2,zp+1.24,zp+1.38,S,True);h.box(x+.2,x2-.2,0,.2,zp+.46,zp+.58,S)
+            for k in range(8):h.rev(x+.38+k*(x2-x-.76)/7,.1,[(.05,zp+.58),(.075,zp+.78),(.04,zp+1.02),(.055,zp+1.24)],S,8)
+    h.box(-3.2,3.2,-1.4,0,-1.4,.12,GRAN);h.box(-3.2,3.2,-.9,0,.12,.24,GRAN);h.rev(0,yf+.4,[(.06,pk-.2),(.045,pk+7.5),(0,pk+7.52)],tint(DARK,.3,.3,.3),8)
+    h.solid(P);h.rect(-cx-.2,cx+.2,-.2,yf);h.rect(-cx,cx,yf,y1);return h
+B={'mainb':mainb,'newhall':newhall,'museum':museum,'gym':gym,'observatory':observatory,'gongzi':gongzi,'guyue':guyue,'tings':tings,'library':library,'westgym':westgym}
 if __name__=='__main__':
     for n in sys.argv[1:] or B:B[n]().finish()
