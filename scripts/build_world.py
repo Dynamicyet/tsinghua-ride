@@ -227,9 +227,12 @@ def add(x,y,sp,scale,mind,H=hard):
                 if (t[0]-x)**2+(t[1]-y)**2<((mind+t[4])/2)**2:return False
     t=(x,y,sp,scale,mind);trees.append(t);grid[gx,gy].append(t);return True
 MAN=[(-17,277,4,1.2),(18.5,277,4,1.25),(-24.5,284,4,1.05),(27,285,4,1.1),(-24,269,3,1.3),(27,269,3,1.25)]
-for s in(-1,1):  # 二校门两侧的老柏：照片里高出门楼一截，浓密成墙
-    MAN+=[(s*11.8,5.2,3,1.55),(s*15.6,2.6,3,1.75),(s*15.2,8.6,3,1.85),(s*19.6,5.4,3,1.7),(s*19.0,11.4,3,1.8),(s*13.2,12.8,3,1.6),(s*23.4,8.8,3,1.65),(s*16.8,15.6,3,1.75),(s*23.0,14.6,3,1.55)]
-for x,y,sp,sc in MAN:add(x,y,sp,sc,2.6,H=U([BU.buffer(1.5),asph.buffer(.3),foot.buffer(-.3)]))
+gb_=U([BU.buffer(1.3),asph.buffer(.6),GATE.buffer(-1.2),box(-7.4,-6,7.4,60)]);prepare(gb_);cr_=random.Random(4)
+for s in(-1,1):  # 二校门两侧的老柏：照片里高出门楼一截、浓密成墙；在房子之间的空地里从近到远种
+    c_=sorted([(x_,y_) for x_ in np.arange(8.2,36,1.1) for y_ in np.arange(-4,34,1.1) if not contains_xy(gb_,s*x_,y_)],key=lambda q:q[0]*.8+abs(q[1]-6)*.55+cr_.random()*2.5);got=[]
+    for x_,y_ in c_:
+        if len(got)<15 and all(math.dist((x_,y_),g_)>2.7 for g_ in got):got.append((x_,y_));MAN.append((s*x_,y_,3,cr_.uniform(1.45,1.9)))
+for x,y,sp,sc in MAN:add(x,y,sp,sc,2.4,H=U([BU.buffer(1.2),asph.buffer(.3)]))
 for x,y,sp,sc in((-118,199,1,.85),(-99,221,1,.7),(-150,226,6,.95),(-136,178,0,.8),(-155,175,6,.9),(-112,176,6,.8),(-101,196,0,.75),(-140,200,1,.7)):add(x,y,sp,sc,3,H=U([BU.buffer(1.6)]))  # 工字厅院内（位置为估计）
 # 草坪两侧各一排（照片：东西两侧路旁各一排国槐）
 c=list(lawn.minimum_rotated_rectangle.exterior.coords);es=sorted([(c[i],c[i+1]) for i in range(4)],key=lambda e:-math.dist(*e))[:2]
