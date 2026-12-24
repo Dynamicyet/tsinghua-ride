@@ -76,7 +76,7 @@ export class Scatter {
   key(x: number, y: number) { return Math.floor(x / this.cell) * 4096 + Math.floor(y / this.cell); }
   update(x: number, y: number, k = 1) {
     const F = this.lv[this.lv.length - 1].far * k, n = this.lv.map(() => 0), R = Math.ceil(F / this.cell), cx = Math.floor(x / this.cell), cy = Math.floor(y / this.cell), S = V(1, 1, 1), P = V(0, 0, 0);
-    for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) for (const id of this.grid.get((cx + i) * 4096 + cy + j) ?? []) { const p = this.it[id], d = Math.hypot(p[0] - x, p[1] - y); let l = 0; while (l < this.lv.length && d > this.lv[l].far * k) l++; if (l === this.lv.length || n[l] >= this.lv[l].cap) continue; this.q.setFromAxisAngle(this.up, p[3]); this.M.compose(P.set(p[0], p[2], -p[1]), this.q, S.setScalar(p[4] ?? 1)); this.mesh[l].setMatrixAt(n[l]++, this.M); }
+    for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) for (const id of this.grid.get((cx + i) * 4096 + cy + j) ?? []) { const p = this.it[id], d = Math.hypot(p[0] - x, p[1] - y); let l = 0; while (l < this.lv.length && d > this.lv[l].far * k) l++; if (l === this.lv.length || n[l] >= this.lv[l].cap) continue; this.q.setFromAxisAngle(this.up, p[3]); this.M.compose(P.set(p[0], p[2], -p[1]), this.q, p.length > 5 ? S.set(p[4] * p[5], p[4] * p[6], p[4]) : S.setScalar(p[4] ?? 1)); this.mesh[l].setMatrixAt(n[l]++, this.M); }
     this.mesh.forEach((m, i) => { m.count = n[i]; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n[i] * 16); m.instanceMatrix.needsUpdate = true; });
   }
 }

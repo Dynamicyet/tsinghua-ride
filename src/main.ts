@@ -12,6 +12,7 @@ import { Scatter, wholeBike, lamp, bench, acUnit, bin, lotus } from './props';
 import { Rider, Collider, Input } from './rider';
 import { heroes, heroSet } from './heroes';
 import { Near, Snow } from './nearfield';
+import { kitScatter, ivyGeo } from './facade';
 import { mount, $, progress, MiniMap, roadName } from './ui';
 import { Audio_ } from './audio';
 import { Checkin } from './landmarks';
@@ -33,6 +34,7 @@ async function boot() {
   await heroes(G, col, f => progress(.88 + f * .04, '修建清华园'));
   const lamps = rows('lamps'), bikes = rows('bikes'), ben = rows('benches'); lamps.forEach(p => col.circ(p[0], p[1], .12)); ben.forEach(p => col.circ(p[0], p[1], .5));
   const sc = [new Scatter(lamps.map(p => [p[0], p[1], 0, p[2], 1]), [{ g: lamp(2), far: 40, cap: 200 }, { g: lamp(1), far: 260, cap: 1661 }], small), new Scatter(bikes.map((p, i) => [p[0], p[1], 0, p[2] + (p[3] - .5) * .12, i % 5 ? 1 : .94]), [{ g: wholeBike(1, true), far: 60, cap: 1500 }], small), new Scatter(ben.map(p => [p[0], p[1], 0, p[2] + Math.PI / 2, 1]), [{ g: bench(), far: 110, cap: 281 }], small), new Scatter(ex.ac.map(p => [p[0], p[1], p[2], p[3], 1]), [{ g: acUnit(), far: 120 * t.tq, cap: 2500 }], small), new Scatter(ben.filter((_, i) => i % 2 === 0).map(p => [p[0] + Math.cos(p[2] + 1.57) * 1.9, p[1] + Math.sin(p[2] + 1.57) * 1.9, 0, p[2] + Math.PI / 2, 1]), [{ g: bin(), far: 90, cap: 150 }], small)];
+  sc.push(...kitScatter(ex.kit, small, mw, t.tq)); for (const [k, n] of [['ivy0', 90], ['ivy1', 210]] as const) if (ex.kit[k]) sc.push(new Scatter(ex.kit[k], [{ g: ivyGeo(n, n), far: 30 * t.tq, cap: 260 }, { g: ivyGeo(n + 1, n * .45 | 0), far: 130 * t.tq, cap: 900 }], small, trees.matsLeaf[7]));
   const lot = rows('lotus').map(p => [p[0], p[1], WATER_Y, p[2], p[3]]), lts = [0, 1, 2].map(k => new Scatter(lot, [{ g: lotus(k), far: 26, cap: 700, shadow: k < 2 }, { g: lotus(k, true), far: 105, cap: 5000, shadow: false }], small)), pick = (k: PK) => { const w = k === 'dusk' ? 0 : k === 'morning' ? 1 : 2; lts.forEach((l, i) => l.mesh.forEach(m => m.visible = i === w)); }; sc.push(...lts); pick(sky.cur);
   progress(.92, '放水入池'); await tick(); const water = new Water(G); water.on = t.refl > 0; water.mat.uniforms.ice.value = sky.cur === 'snow' ? 1 : 0; const near = new Near(small, trees.tex, t.g, t.l), flakes = new Snow(scene, mobile ? 2500 : 7000);
   const mk = U.uMask.value.image, isGrass = (x: number, y: number) => { const [x0, y0] = world.mask, i = (Math.floor(y - y0) * mk.width + Math.floor(x - x0)) * 4; return mk.data[i + 2] > 128; }; const inp = new Input(canvas), rider = new Rider(scene, col, isGrass), au = new Audio_(), map = new MiniMap(); const P0 = (Q.get('p') ?? '-9.3,-9.8,0.1').split(',').map(Number); rider.place(P0[0], P0[1], P0[2] ?? 0); const chk = new Checkin(() => store.get('done'), v => store.set('done', v)); map.done = chk.done; chk.onNew = () => au.bell(.5);

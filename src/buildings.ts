@@ -4,14 +4,16 @@ import { Geo, offset, P3, Sty } from './geom';
 import { Bld, rng } from './data';
 import { L, uber } from './materials';
 const BAY = [3.7, 3.4, 4.0, 3.6, 3.0, 3.6, 3.5];
-export interface Extra { ac: number[][]; }
+import { Kit } from './facade';
+export interface Extra { ac: number[][]; kit: Kit }
+const WW = [[1.45, 2.15, .95], [1.25, 1.5, .95], [2.5, 1.95, .95], [1.5, 2.5, .75], [3, 3, 0], [1.7, 1.75, .9], [1.65, 1.5, .95]];
 const area = (r: number[][]) => { let a = 0; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; }); return a / 2; };
 function inside(p: number[], r: number[][]) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > p[1] !== r[j][1] > p[1] && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; }
 export function building(g: Geo, b: Bld, ex: Extra) {
   const R = rng(b.seed * 977 + 13), s = b.s, v = 0.93 + R() * 0.14, w = (R() - 0.5) * 0.06, o = area(b.o) < 0 ? [...b.o].reverse() : b.o, holes = b.i.map(h => area(h) > 0 ? [...h].reverse() : h);
   const T = (r: number, gg: number, bb: number): P3 => [r * v * (1 + w), gg * v, bb * v * (1 - w)];
-  const pal: [number, P3][] = [[L.brick_red, T(1, 1, 1)], [L.brick_grey, T(1, 1, 1)], [L.brick_modern, R() < .35 ? T(1.02, .9, .85) : T(1, 1, 1)], [L.stone, T(1.05, 1.02, .97)], [L.concrete, T(1.1, 1.12, 1.14)], [L.plaster, [T(.98, .96, .92), T(1, .94, .84), T(.86, .88, .9)][R() * 3 | 0]], [L.plaster, [T(1, .93, .8), T(.96, .95, .92), T(.95, .82, .72)][R() * 3 | 0]]];
-  const [lay, tint] = pal[s], trim: Sty = { lay: L.stone, tint: [1.12, 1.1, 1.06], wall: true }, conc: Sty = { lay: L.concrete, tint: [.95, .95, .95], wall: true }, H = b.h, pitched = !!b.roof, par = pitched ? 0 : s === 4 ? 0.7 : 0.95;
+  const pal: [number, P3][] = [[L.brick_red, T(1, 1, 1)], [L.brick_grey, T(1, 1, 1)], [L.brick_modern, R() < .35 ? T(1.02, .9, .85) : T(1, 1, 1)], [L.stone, T(.84, .79, .71)], [L.concrete, T(.95, .95, .94)], [L.plaster, [T(.76, .73, .67), T(.80, .71, .58), T(.66, .67, .66)][R() * 3 | 0]], [L.plaster, [T(.80, .71, .57), T(.76, .73, .67), T(.74, .59, .48)][R() * 3 | 0]]];
+  const [lay, tint] = pal[s], trim: Sty = { lay: L.stone, tint: [.98, .93, .85], wall: true }, conc: Sty = { lay: L.concrete, tint: [.95, .95, .95], wall: true }, H = b.h, pitched = !!b.roof, par = pitched ? 0 : s === 4 ? 0.7 : 0.95;
   const bay = BAY[s], z0 = s === 4 ? 0.35 : 0.45; let fl = b.fl, fh = b.fh; if (z0 + fl * fh > H + 0.2) fh = (H - z0) / fl;
   let best = -1, bi = 0; o.forEach((p, i) => { const q = o[(i + 1) % o.length], l = Math.hypot(q[0] - p[0], q[1] - p[1]), ny = -(q[0] - p[0]) / l; const k = l * (1 + 0.35 * Math.max(0, -ny * -1 * -1)); if (k > best) { best = k; bi = i; } });
   let U = 0; const rings = [o, ...holes];
@@ -25,9 +27,21 @@ export function building(g: Geo, b: Bld, ex: Extra) {
       const top = z0 + fl * fh - .1; g.quad([...A2, .3], [...B2, .3], [...B2, top], [...A2, top], { lay, tint: t2, F: [.05, hw * 2 - .1, 1, z0], G: [fl, fh, 6, seed + k], uv: [[0, .3], [hw * 2, .3], [hw * 2, top], [0, top]] }); g.quad([...A, .3], [...A2, .3], [...A2, top], [...A, top], { lay, tint: t2, wall: true }); g.quad([...B2, .3], [...B, .3], [...B, top], [...B2, top], { lay, tint: t2, wall: true }); g.quad([...A2, top], [...B2, top], [...B, top], [...A, top], conc); g.quad([...A, .3], [...B, .3], [...B2, .3], [...A2, .3], { ...conc, ao: [.4, .4, .4, .4] });
       for (let f = 1; f < fl; f++) { const z = z0 + f * fh - .12, e = .05; g.quad([A2[0] + nx * e, A2[1] + ny * e, z], [B2[0] + nx * e, B2[1] + ny * e, z], [B2[0] + nx * e, B2[1] + ny * e, z + .14], [A2[0] + nx * e, A2[1] + ny * e, z + .14], trim); g.quad([A2[0] + nx * e, A2[1] + ny * e, z + .14], [B2[0] + nx * e, B2[1] + ny * e, z + .14], [...B2, z + .14], [...A2, z + .14], trim); }
     }
+    const door = ri === 0 && (i === bi || (l > 38 && R() < .5)), dk = Math.floor(n / 2), rot = Math.atan2(ey, ex_), at3 = (u: number, d: number) => [p[0] + ex_ * u + nx * d, p[1] + ey * u + ny * d], put = (k: string, u: number, z: number, sx = 1, sz = 1, d = 0) => { const q = at3(u, d); (ex.kit[k] ??= []).push([q[0], q[1], z, rot, 1, sx, sz]); };
+    if (n) { // 立体构件：每窗一套，整栋楼用同一种式样，底层可不同
+      const [ww, wh, wz] = WW[s], W_ = Math.min(ww, bw - (s < 4 ? .5 : 0)), H_ = Math.min(wh, fh - wz - (s === 4 ? 0 : .35)), v2 = b.seed % 5, south = ny < -.6; for (let f = 0; f < fl; f++) for (let k = 0; k < n; k++) { if (door && f === 0 && k === dk) continue; const u = (x0 - U) + (k + .5) * bw, z = z0 + f * fh + wz; if (s === 6 && ri === 0 && l > 11 && south && n >= 3 && k % 3 === 0) continue;
+        const t = s === 0 ? (f === 0 && fl > 1 && v2 < 3 ? 'w0c' : v2 % 2 ? 'w0b' : 'w0a') : s === 1 ? 'w1' : s === 2 ? (v2 < 3 ? 'w2a' : 'w2b') : s === 3 ? (f === 1 || fl < 3 ? 'w3a' : 'w3b') : s === 4 ? 'w4' : s === 5 ? (f === 0 || (k * 7 + f * 3 + b.seed) % 9 === 0 ? 'w5b' : 'w5a') : f === 0 || (k * 5 + f * 11 + b.seed) % 4 === 0 ? 'w6b' : 'w6a'; s === 4 ? put(t, u, z0 + f * fh + .35, bw / 3, fh / 3.6) : put(t, u, z, W_ / ww, H_ / wh);
+        if ((s === 5 && south && fl > 2 && (k + b.seed) % 4 === 1 || s === 6 && f > 0 && k % 3 === 2 && ri === 0) && f > 0 && bw > 2.6) put((b.seed + (s === 6 ? 0 : 1)) % 2 ? 'b6a' : 'b6b', u, z0 + f * fh, Math.min(1.2, (bw - .3) / 2.7)); }
+      if (s === 0 || s === 1 || s === 3) for (let k = 0; k < Math.max(1, Math.round(l / 3.6)); k++) { const m2 = Math.max(1, Math.round(l / 3.6)); put(s === 0 ? 'c0' : s === 1 ? 'c1' : 'c3', (k + .5) * l / m2, H, l / m2 / 3.6); }
+    }
+    if ((s === 0 && b.seed % 5 !== 1 || s === 3) && l > 3.2) for (let f = 0; f < fl; f++) { const za = f ? z0 + f * fh : .44, zb = f === fl - 1 ? H - .75 : z0 + (f + 1) * fh - .24; put('q0', 0, za, 1, (zb - za) / 3.6); put('q1', l, za, 1, (zb - za) / 3.6); }
+    // 壁柱
+    if (n > 1 && (s === 0 && b.seed % 5 !== 1 && b.seed % 3 || s === 3 || s === 2 && b.seed % 2)) for (let k = 1; k < n; k++) { const u = (x0 - U) + k * bw, pw = s === 2 ? .34 : .52, d = s === 2 ? .2 : .11, sy: Sty = s === 2 ? conc : s === 3 ? { lay, tint: [tint[0] * 1.04, tint[1] * 1.03, tint[2]], wall: true } : { lay, tint, wall: true }; if (pw + (s < 4 ? WW[s][0] + .36 : 0) > bw + .3) continue; const q = at3(u, d / 2), top = H - (s === 2 ? .1 : .72); g.box(q[0], q[1], .42, top, pw, d, rot, sy); if (s !== 2) { const e = at3(u, d / 2 + .03); g.box(e[0], e[1], top - .22, top, pw + .12, d + .08, rot, trim, true); g.box(e[0], e[1], .42, .78, pw + .1, d + .07, rot, trim); } }
+    // 爬山虎：从地面沿窗间墙往上，越高越少
+    if (s < 3 && n > 1 && l > 7 && (b.seed * 7 + i * 3) % 10 < (s === 0 ? 6 : 3)) { const ph = b.seed * .7 + i; for (let k = 0; k <= n; k++) { const u = Math.min(l - .6, Math.max(.6, (x0 - U) + k * bw)), hh = (.5 + .5 * Math.sin(k * .55 + ph)) * (.55 + .45 * Math.sin(k * 1.9 + ph * 2)) * (fl + .7); for (let f = 0; f < Math.min(fl, Math.ceil(hh)); f++) put(hh - f > .8 ? 'ivy1' : 'ivy0', u, f ? z0 + f * fh - .2 : 0, Math.max(.55, Math.min(1.25, (bw - WW[s][0] + .3) / 1.7)), 1); } }
     if ((s === 5 || s === 6 || s === 1) && n > 1) for (let f = 0; f < fl; f++) for (let k = 0; k < n; k++) if (R() < (s === 1 ? .14 : .34)) { const c = (x0 - U) + (k + 1) * bw - .05; if (s === 6 && ny < -.6 && k % 3 !== 1) continue; ex.ac.push([p[0] + ex_ * c + nx * .19, p[1] + ey * c + ny * .19, z0 + f * fh + .5, Math.atan2(ey, ex_)]); }
     if (s === 0 || s === 2 || s === 5) for (const c of [.35, l - .35]) if (l > 9) { const X = p[0] + ex_ * c + nx * .06, Y = p[1] + ey * c + ny * .06; g.box(X, Y, .15, H - .15, .1, .1, Math.atan2(ey, ex_), { lay: L.blank, tint: s === 5 ? [.75, .75, .74] : [.32, .3, .29], wall: true }); } // 雨水管
-    if (ri === 0 && (i === bi || (l > 38 && R() < .5))) entrance(g, p, ex_, ey, nx, ny, (x0 - U) + (Math.floor(n / 2) + .5) * bw, s, bw, fh, trim, conc, i === bi);
+    if (door) entrance(g, p, ex_, ey, nx, ny, (x0 - U) + (Math.floor(n / 2) + .5) * bw, s, bw, fh, trim, conc, i === bi);
     U += l;
   }));
   // 勒脚、腰线、檐口
@@ -36,7 +50,7 @@ export function building(g: Geo, b: Bld, ex: Extra) {
     if (s === 0 || s === 3) { if (fl > 1) g.band(r, .09, z0 + fh - .22, z0 + fh - .02, trim); if (fl > 2) g.band(r, .07, z0 + (fl - 1) * fh - .16, z0 + (fl - 1) * fh - .02, trim); }
     if (s === 2) for (let f = 1; f < fl; f++) g.band(r, .03, z0 + f * fh - .3, z0 + f * fh - .06, { ...conc, tint: [1.05, 1.02, .98] });
     if (s === 5) for (let f = 1; f < fl; f++) g.band(r, .025, z0 + f * fh - .12, z0 + f * fh, { ...conc, tint: [.8, .8, .8] });
-    if (pitched && !ri) { g.band(r, .16, H - .5, H - .28, trim); g.band(r, .3, H - .28, H, trim); }
+    if (pitched && !ri) { if (s === 0) { g.band(r, .14, H - .46, H - .34, trim); g.band(r, .28, H - .34, H - .2, trim); g.band(r, .4, H - .2, H, trim); } else { g.band(r, .10, H - .5, H - .28, trim); g.band(r, .22, H - .28, H, trim); } }
   }
   if (pitched) { const m = Math.max(...b.roof!.r.map(r => Math.min(r[2] - r[0], r[3] - r[1]))); for (const r of b.roof!.r) hip(g, r, b.roof!.a, H, s, m, v, R); }
   else {
@@ -73,7 +87,7 @@ function hip(g: Geo, r: number[], a: number, H: number, s: number, _m: number, v
     for (const m of [-1, 1]) { const a1 = Q(m * hw, 0, zz - .1), a2 = Q(m * hw, dp, zz + hh), a3 = Q(m * hw, 0, zz + hh); m < 0 ? g.tri(a2, a1, a3, { lay: L.blank, tint: [.5, .48, .45] }) : g.tri(a1, a2, a3, { lay: L.blank, tint: [.5, .48, .45] }); const e1 = Q(m * (hw + .15), -.18, zz + hh - .08), e2 = Q(m * (hw + .15), dp, zz + hh - .08), e3 = Q(0, dp + .3, zz + hh + .52), e4 = Q(0, -.18, zz + hh + .52); m < 0 ? g.quad(e2, e1, e4, e3, S) : g.quad(e1, e2, e3, e4, S); } } }
 }
 export function buildings(list: Bld[], group: THREE.Group, skip: Set<string>, mat: THREE.Material) {
-  const T = new Map<string, Geo>(), ex: Extra = { ac: [] };
+  const T = new Map<string, Geo>(), ex: Extra = { ac: [], kit: {} };
   for (const b of list) { if (skip.has(b.n) && b.custom) continue; const k = Math.floor(b.o[0][0] / 256) + ',' + Math.floor(b.o[0][1] / 256); let g = T.get(k); if (!g) T.set(k, g = new Geo()); building(g, b, ex); }
   for (const g of T.values()) { const m = new THREE.Mesh(g.build(), mat); m.castShadow = m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m); } return ex;
 }

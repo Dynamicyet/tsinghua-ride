@@ -28,7 +28,7 @@ float giSpec( GI g, vec3 r ) { return smoothstep( 0.12, 0.8, g.a.w + dot( g.a.xy
 vec3 giBounce( GI g, vec3 n ) { return g.l * max( 0.12, 1.0 + 0.6667 * dot( g.d, n ) ) * giGain; }
 `;
 const VPARS = 'varying vec3 vWP; varying vec3 vIO;\nuniform float uTime, uWind, uSnow, uSeason;\n';
-export interface PatchOpts { key: string; vpars?: string; vbegin?: string; vnormal?: string; fpars?: string; fcolor?: string; frough?: string; fnormal?: string; fphys?: string; femis?: string; flight?: string; trans?: string; giOff?: string; fao?: string; uniforms?: Record<string, any> }
+export interface PatchOpts { key: string; vpars?: string; vbegin?: string; vnormal?: string; fpars?: string; fcolor?: string; frough?: string; fnormal?: string; fphys?: string; femis?: string; flight?: string; trans?: string; giOff?: string; fspec?: string; fao?: string; uniforms?: Record<string, any> }
 /** 给 MeshStandardMaterial 打补丁 */
 export function patch<T extends THREE.Material>(m: T, o: PatchOpts): T {
   m.onBeforeCompile = (s) => {
@@ -50,7 +50,7 @@ export function patch<T extends THREE.Material>(m: T, o: PatchOpts): T {
         vec3 gwN = inverseTransformDirection( geometryNormal, viewMatrix ), gwR = inverseTransformDirection( reflect( - geometryViewDir, geometryNormal ), viewMatrix );
         GI gi = sampleGI( ${o.giOff ?? 'vWP + gwN * 1.3'} );
         irradiance += getIBLIrradiance( geometryNormal ) * giOcc( gi, gwN ) + PI * giBounce( gi, gwN );
-        float gso = giSpec( gi, gwR ); radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * gso + giBounce( gi, gwR ) * ( 1.0 - gso * 0.7 );`);
+        float gso = giSpec( gi, gwR ); ${o.fspec ?? ''} radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * gso + giBounce( gi, gwR ) * ( 1.0 - gso * 0.7 );`);
       f = f.replace('#include <opaque_fragment>', 'if ( ! ( dot( outgoingLight, vec3( 1.0 ) ) < 1e4 ) ) outgoingLight = vec3( 0.02 ); outgoingLight = clamp( outgoingLight, vec3( 0.0 ), vec3( 80.0 ) );\n#include <opaque_fragment>');
     }
     s.fragmentShader = f;
@@ -124,7 +124,10 @@ void surface( inout vec4 dc ) {
         float k = mix( cov, amt * 0.8, far ); if ( uSeason > 0.5 ) lc *= vec3( 0.7, 0.75, 0.6 ); c = mix( c * ( 1.0 - 0.25 * amt ), lc, k ); gRough = mix( gRough, 0.75, k ); gN.xy = mix( gN.xy, ( vec2( id, fract( id * 7.0 ) ) - 0.5 ) * 0.8, k * ( 1.0 - far ) ); } }
     gT = vec3( 1.0, 0.0, 0.0 ); gB = vec3( 0.0, 0.0, -1.0 );
   } else { gT = normalize( cross( vec3( 0.0, 1.0, 0.0 ), gNw ) + vec3( 1e-5, 0.0, 0.0 ) ); gB = cross( gNw, gT );
-    if ( vF.w > -0.5 ) { float st = ns( vec2( ( vWP.x + vWP.z ) * 0.33, vWP.y * 0.018 ) ); c *= 0.88 + 0.2 * st; c *= mix( 0.72, 1.0, smoothstep( 0.0, 1.1, vWP.y + 0.6 * m1 ) ); facade( c ); } }
+    if ( vF.w > -0.5 ) { // 墙面旧痕：竖向雨痕、返碱泛白、墙根潮渍
+      float hq = dot( vWP.xz, vec2( gT.x, gT.z ) ), st = ns( vec2( hq * 0.21, vWP.y * 0.012 + 0.3 ) ), s2 = ns( vec2( hq * 0.77 + 0.4, vWP.y * 0.03 ) ), bl = ns( vec2( hq * 0.045, vWP.y * 0.06 ) + 0.17 ), lu = dot( c, vec3( 0.3, 0.59, 0.11 ) );
+      if ( l < 0.5 || l > 1.5 && l < 2.5 ) { c = mix( vec3( lu ), c, 0.80 ) * vec3( 1.10, 1.08, 1.02 ); c = mix( c, c * 0.7 + vec3( 0.13, 0.115, 0.10 ), 0.42 * smoothstep( 0.56, 0.85, bl ) ); }
+      float dirt = smoothstep( 0.35, 0.85, st * 0.6 + s2 * 0.5 ); c *= mix( vec3( 1.06 ), vec3( 0.70, 0.67, 0.62 ), dirt * ( l > 2.5 && l < 5.5 ? 0.62 : 0.42 ) ); c = mix( c, c * vec3( 0.58, 0.60, 0.52 ), 0.8 * ( 1.0 - smoothstep( 0.05, 0.75, vWP.y + 0.9 * ( s2 - 0.5 ) ) ) ); facade( c ); } }
   if ( uSnow > 0.0 && gSnowK > 0.0 ) { float up = gNw.y, a = smoothstep( 0.35, 0.75, up + 0.25 * ( ns( vWP.xz * 0.09 ) - 0.5 ) + 0.15 * gN.y ) * uSnow; if ( vGround > 0.5 && l < 12.5 && l > 8.5 ) { float t = ns( vWP.xz * 0.05 + 0.1 ), f = ns( vWP.xz * 0.6 ); a *= l < 9.5 ? smoothstep( 0.42, 0.62, t * 0.7 + f * 0.35 ) * 0.8 : 0.35 + 0.65 * smoothstep( 0.25, 0.5, t * 0.6 + f * 0.4 ); }
     vec3 sc, sn; lay( 17.0, vWP.xz, sc, sn ); c = mix( c * mix( 1.0, 0.75, uSnow * step( 0.5, vGround ) ), sc * 1.02, a ); gN = mix( gN, vec3( sn.xy * 2.0 - 1.0, 1.0 ), a ); gRough = mix( gRough, 0.7, a ); }
   dc.rgb = c;
@@ -133,9 +136,9 @@ const V_UBER = 'attribute float aLay, aAO; attribute vec2 aUM; attribute vec4 aF
 export function uber(ground: boolean, extra: THREE.MeshStandardMaterialParameters = {}, ao?: THREE.Texture) {
   const X = (c: string) => ao ? c.replace(/\bvAO\b/g, 'gAO') : c;
   return patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...extra }), {
-    key: 'uber' + ground + !!ao, uniforms: ao ? { tAO: { value: ao } } : {}, vpars: V_UBER + (ao ? 'attribute vec2 aUV2; varying vec2 vU2;\n' : ''), vbegin: `vUM = aUM; vTint = aTint; vF = aF; vG = aG; vLay = aLay; vAO = aAO; vGround = ${ground ? '1.0' : '0.0'};${ao ? 'vU2 = aUV2;' : ''}`, fpars: UBER_F + (ao ? 'uniform sampler2D tAO; varying vec2 vU2; float gAO = 1.0;\n' : ''), fcolor: ao ? 'gAO = pow( texture( tAO, vU2 ).r, 0.72 ); surface( diffuseColor ); diffuseColor.rgb *= mix( 0.82, 1.0, gAO );' : 'surface( diffuseColor );',
+    key: 'uber' + ground + !!ao, fspec: 'gso = mix( gso, max( gso, smoothstep( -0.15, 0.25, gwR.y ) * 0.85 ), gGlass );', uniforms: ao ? { tAO: { value: ao } } : {}, vpars: V_UBER + (ao ? 'attribute vec2 aUV2; varying vec2 vU2;\n' : ''), vbegin: `vUM = aUM; vTint = aTint; vF = aF; vG = aG; vLay = aLay; vAO = aAO; vGround = ${ground ? '1.0' : '0.0'};${ao ? 'vU2 = aUV2;' : ''}`, fpars: UBER_F + (ao ? 'uniform sampler2D tAO; varying vec2 vU2; float gAO = 1.0;\n' : ''), fcolor: ao ? 'gAO = pow( texture( tAO, vU2 ).r, 0.72 ); surface( diffuseColor ); diffuseColor.rgb *= mix( 0.82, 1.0, gAO );' : 'surface( diffuseColor );',
     frough: 'roughnessFactor = gRough;', fnormal: `{ vec3 wn = normalize( gT * gN.x + gB * gN.y + ${ground ? 'vec3( 0.0, 1.0, 0.0 )' : 'inverseTransformDirection( normal, viewMatrix )'} * gN.z ); normal = normalize( ( viewMatrix * vec4( wn, 0.0 ) ).xyz ); }`,
-    fphys: 'if ( vGround > 0.5 ) { float k = organic( vLay ) && vLay > 9.5 ? 0.18 : 0.55; material.specularF90 = k; material.specularColor = material.specularColorBlended = vec3( 0.04 * k ); } if ( gGlass > 0.01 ) { material.specularColor = material.specularColorBlended = vec3( mix( 0.04, 0.1, gGlass ) ); material.roughness = mix( material.roughness, 0.06, gGlass ); }',
+    fphys: 'if ( vGround > 0.5 ) { float k = organic( vLay ) && vLay > 9.5 ? 0.18 : 0.55; material.specularF90 = k; material.specularColor = material.specularColorBlended = vec3( 0.04 * k ); } if ( gGlass > 0.01 ) { material.specularColor = material.specularColorBlended = vec3( mix( 0.04, 0.16, gGlass ) ); material.roughness = mix( material.roughness, 0.06, gGlass ); }',
     femis: 'totalEmissiveRadiance = gEm;', flight: X('directLight.color *= gSun * mix( 1.0, vAO, 0.35 );'),
     giOff: 'vWP + gwN * 1.5', fao: X('reflectedLight.indirectDiffuse *= vAO * gA; reflectedLight.indirectSpecular *= mix( 1.0, vAO, 0.8 );'),
   });

@@ -23,8 +23,9 @@ for k,p in PRESETS.items():
     if p.get('raise'):  # 只竖向拉伸低空，把太阳从 a° 抬到 b°，地平线保持水平
         A0,B0=p['raise'];d=np.degrees(E2);E2=np.radians(np.interp(d,[-90,0,B0,B0+14,90],[-90,0,A0,A0+12.6,90]))
     c=[(E2/math.pi+.5)*h-.5,(A2/(2*math.pi)%1)*w-.5];o=np.stack([map_coordinates(a[...,i],c,order=1,mode='grid-wrap') for i in range(3)],-1)
-    if p.get('soft'):  # 低空柔化：拉伸造成的竖条和脏斑换成平滑的暖色渐变
-        ed=np.degrees(E)[...,None];bl=np.clip((p['soft']-ed)/(p['soft']*.55),0,1);bl=bl*bl*(3-2*bl);o=o*(1-bl)+gaussian_filter(o,(16,70,0),mode=('nearest','wrap','nearest'))*bl
+    if p.get('soft'):  # 低空：拉伸造成的竖条和灰脏云换成该方位的明亮底色，向地平线渐暖渐亮
+        ed=np.degrees(E)[...,None];r=(e>math.radians(2))&(e<math.radians(p['soft']+5));q=np.percentile(o[r],72,axis=0);q=gaussian_filter(q,(170,0),mode='wrap')[None];l0=(q@np.array([.2126,.7152,.0722],np.float32))[...,None];q=np.maximum(q,l0*np.array([1.06,1.0,.93],np.float32))
+        gr=1+.30*np.exp(-np.maximum(ed,0)/5);bl=np.clip((p['soft']-ed)/(p['soft']*.6),0,1);bl=bl*bl*(3-2*bl);o=o*(1-bl)+(q*gr*.80+gaussian_filter(o,(14,60,0),mode=('nearest','wrap','nearest'))*.20)*bl
     if p.get('vivid'):  # 蓝天略加饱和、云略提亮
         l0=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];bl=np.clip((o[...,2:]-o[...,:1])/np.maximum(o[...,2:],1e-4)*1.6,0,1);o=np.maximum(l0+(o-l0)*(1+p['vivid']*bl),0)*(1+.35*(1-bl)*np.clip((np.degrees(E)[...,None]-6)/8,0,1))
     if p.get('crisp'):  # 云的边缘与层次锐化（立方根域）
