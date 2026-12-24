@@ -1,6 +1,7 @@
 // 4 级级联阴影：沿用 three 的 SunLight 着色器路径，把级数、按米计的半影和偏移换成自己的实现
 import * as THREE from 'three';
 export const N = 4;
+export const FR = { value: 0 }, SOFT = { value: 1 }; // 帧号（抖动采样用）、是否按遮挡距离变软
 const C = THREE.ShaderChunk as any;
 C.shadowmap_pars_fragment = C.shadowmap_pars_fragment
   .replace('#define SUN_LIGHT_CASCADES 2', `#define SUN_LIGHT_CASCADES ${N}`)
@@ -8,13 +9,16 @@ C.shadowmap_pars_fragment = C.shadowmap_pars_fragment
   .replace(/float cascadeShadow = getShadow\([\s\S]*?\);\s*shadow = mix/, `
     // cascade.w = 该级一个像素对应的米数；半影按米给，近处柔、远处不糊
     vec4 sp = shadowWorldPosition; sp.xyz += vSunShadowWorldNormal * cascade.w * 1.6;
-    float cascadeShadow = sunPCF( shadowMap, sunShadowMatrix[ cascadeOffset + i ] * sp, sunLightShadow.shadowRadius / cascade.w, sunLightShadow.shadowMapSize.x * 2.0, sunLightShadow.shadowBias );
+    float cascadeShadow = sunPCF( shadowMap, sunShadowMatrix[ cascadeOffset + i ] * sp, sunLightShadow.shadowRadius, cascade.w, sunLightShadow.shadowMapSize.x, sunLightShadow.shadowBias );
     shadow = mix`)
   .replace(/#if NUM_SUN_LIGHT_SHADOWS > 0\s*float getSunShadow\(/, `#if NUM_SUN_LIGHT_SHADOWS > 0
-    float sunPCF( sampler2DShadow m, vec4 c, float r, float size, float bias ) {
-      if ( c.z >= 1.0 || c.z <= 0.0 ) return 1.0;
-      r = clamp( r, 1.1, 14.0 ) / size; float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2, s = 0.0;
-      const int K = 9; for ( int j = 0; j < K; j ++ ) s += texture( m, vec3( c.xy + vogelDiskSample( j, K, phi ) * r, c.z + bias ) );
+uniform float uFr, uSoft;
+    // 半影随遮挡物距离变宽：先探两档距离(>2 m、>8 m)上有没有遮挡，再决定模糊半径（米）
+    float sunPCF( sampler2DShadow m, vec4 c, float rs, float mpt, float ms, float bias ) {
+      if ( c.z >= 1.0 || c.z <= 0.0 ) return 1.0; float size = ms * 2.0, zm = 1.0 / ( mpt * ms + 319.0 ), phi = fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * uFr, vec2( 0.06711056, 0.00583715 ) ) ) ) * PI2, s = 0.0, r = 0.032 * rs;
+      if ( uSoft > 0.5 && mpt < 0.12 ) { float a = 0.0, b = 0.0, R = min( 0.45 / mpt, 40.0 ) / size; for ( int j = 0; j < 5; j ++ ) { vec2 q = c.xy + vogelDiskSample( j, 5, phi + 1.3 ) * R; a += 1.0 - texture( m, vec3( q, c.z - 2.0 * zm ) ); b += 1.0 - texture( m, vec3( q, c.z - 8.0 * zm ) ); } r = rs * ( 0.022 + 0.055 * a * 0.2 + 0.13 * b * 0.2 ); }
+      r = clamp( r / mpt, 1.1, 26.0 ) / size;
+      const int K = 10; for ( int j = 0; j < K; j ++ ) s += texture( m, vec3( c.xy + vogelDiskSample( j, K, phi ) * r, c.z + bias ) );
       return s / float( K );
     }
     float getSunShadow(`);

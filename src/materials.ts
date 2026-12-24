@@ -1,6 +1,7 @@
 // 全部受光材质共用的着色器补丁：光照探针(GI)、季节/积雪、风、叶片透光；以及纹理数组"通用材质"和参数化立面
 import * as THREE from 'three';
 import { pixels, world } from './data';
+import { FR, SOFT } from './shadow';
 import presets from '../assets/presets.json';
 const texUrls = import.meta.glob('../assets/tex/*.avif', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const giUrls = import.meta.glob('../assets/gi/*.avif', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -13,7 +14,7 @@ export const SEASON = { autumn: 0, green: 1, snow: 2 } as Record<string, number>
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const U = {
   giA: { value: null as any }, giL: { value: null as any }, giD: { value: null as any }, giScale: { value: 1 }, giBox: { value: new THREE.Vector4() }, giGain: { value: 1 },
-  uTime: { value: 0 }, uWind: { value: 0.5 }, uSnow: { value: 0 }, uLit: { value: 0.2 }, uSunDir: { value: v3(0, 1, 0) }, uNoise: { value: null as any }, uFade: { value: 1 },
+  uTime: { value: 0 }, uWind: { value: 0.5 }, uSnow: { value: 0 }, uLit: { value: 0.2 }, uSunDir: { value: v3(0, 1, 0) }, uNoise: { value: null as any }, uFade: { value: 1 }, uFr: FR, uSoft: SOFT,
   tC: { value: null as any }, tN: { value: null as any }, uLS: { value: SIZE }, uMask: { value: null as any }, uSeason: { value: 0 },
   uLeafTint: { value: Array.from({ length: 8 }, () => v3(1, 1, 1)) }, uGrassTint: { value: v3(1, 1, 1) },
 };
@@ -159,5 +160,5 @@ export async function loadTextures(aniso: number, half: boolean, prog: (f: numbe
 export async function loadGI(k: keyof typeof presets) {
   const g = (s: string) => pixels(giUrls[`../assets/gi/${k}_${s}.avif`]); const [v, a, l, d] = await Promise.all([g('v'), g('a'), g('l'), g('d')]);
   const nx = v.width / 3, ny = v.height / 2, nz = 6; const un = (p: ImageData, q?: ImageData) => { const o = new Uint8Array(nx * ny * nz * 4); for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) { const r = (((z / 3) | 0) * ny + (ny - 1 - y)) * v.width + (z % 3) * nx; for (let x = 0; x < nx; x++) { const s = (r + x) * 4, t = ((z * ny + y) * nx + x) * 4; o[t] = p.data[s]; o[t + 1] = p.data[s + 1]; o[t + 2] = p.data[s + 2]; o[t + 3] = q ? q.data[s] : 255; } } const t = new THREE.Data3DTexture(o, nx, ny, nz); t.format = THREE.RGBAFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
-  for (const u of [U.giA, U.giL, U.giD]) u.value?.dispose(); U.giA.value = un(v, a); U.giL.value = un(l); U.giD.value = un(d); U.giScale.value = (presets as any)[k].giScale;
+  for (const u of [U.giA, U.giL, U.giD]) u.value?.dispose(); U.giA.value = un(v, a); U.giL.value = un(l); U.giD.value = un(d); const gs = (presets as any)[k].giScale; if (!(gs > 0)) throw new Error('缺少 giScale：换过天空后要重跑 scripts/bake_gi.py ' + k); U.giScale.value = gs;
 }
