@@ -1,3 +1,4 @@
+import os
 """data/campus.json → assets/world.json(建筑/路/地标参数) + assets/world.bin(地面网格、树、碰撞) + data/cache/hf.npz(供光照烘焙)
 所有坐标 x=东 y=北（米）；三维里 (x, 高, -y)。"""
 import json,math,re,random,struct,zlib,numpy as np
@@ -125,36 +126,72 @@ for n,g in(('asphalt',asph.union(bridge)),('plaza',plaza),('foot',foot),('walk',
 layers['grass']=left
 print({k:round(v.area) for k,v in layers.items()},'水面',round(water.area))
 MATID={'asphalt':0,'plaza':1,'foot':2,'walk':3,'parking':4,'pitch':5,'track':6,'court':7,'lawn':8,'apron':9,'grass':10}
-verts=[];idx=[];mats=[]
-def tri(g,m,maxseg=None):
+# ---------- 地形：12 m 网格，真实高程（南高北低约 8 m），水边归零，重点建筑与球场整平，草地加微地形 ----------
+import shapely
+TX,TY,TS,TNX,TNY=-800.,-960.,12.,161,201
+nx_,ny_=np.meshgrid(TX+TS*np.arange(TNX),TY+TS*np.arange(TNY));NP=shapely.points(nx_.ravel(),ny_.ravel());ss=lambda a,b,v:(lambda t:t*t*(3-2*t))(np.clip((v-a)/(b-a),0,1))
+dst=lambda g:shapely.distance(NP,g).reshape(TNY,TNX)
+HG=np.maximum(np.load('data/terrain_dem.npy')-44.2,-1.3)*ss(9,120,dst(water0))
+nr=np.random.default_rng(21);pw=nr.uniform(0,6.28,(7,2));mic=sum(np.sin(nx_*f*np.cos(t)+ny_*f*np.sin(t)+u)*a for (f,a),(t,u) in zip(((.055,.5),(.08,.45),(.11,.35),(.15,.3),(.19,.25),(.23,.2),(.06,.4)),pw))
+open_=ss(5,15,dst(U([asph,foot,plaza,park,BU,track,pitch,court,lawn])))*ss(6,20,dst(water0));HG+=open_*(.30+.38*np.clip(mic,-1.2,1.6))
+HG+=.22*ss(0,34,dst(lawn.boundary))*(dst(lawn)<=0)   # 大草坪中间微微拱起
+MOUND=[(-50.3,310.5,2.3,14)]   # 闻亭所在土丘（高度为估计）
+for mx_,my_,h_,r_ in MOUND:HG+=h_*np.exp(-((nx_-mx_)**2+(ny_-my_)**2)/(2*(r_*.62)**2))
+def level(g,m):
+    q=dst(g)<=m
+    if q.any():HG[q]=HG[q].mean()
+for q in polys(U([track,pitch]).buffer(3)):level(q,8)
+for k_ in polys(U([g.buffer(9) for b,g in zip(B,BP) if b.get('custom')])):level(k_,9)
+print('地形 相对高度',HG.min().round(2),'~',HG.max().round(2),'m')
+def Hf(x,y):
+    x=np.clip((np.asarray(x,float)-TX)/TS,0,TNX-1.0001);y=np.clip((np.asarray(y,float)-TY)/TS,0,TNY-1.0001);i=x.astype(int);j=y.astype(int);u,v=x-i,y-j;a,b_,c,d=HG[j,i],HG[j,i+1],HG[j+1,i],HG[j+1,i+1]
+    return np.where(u>v,a+(b_-a)*u+(d-b_)*v,a+(d-c)*u+(c-a)*v)
+verts=[];idx=[];mats=[];nv=0;ni=0
+def tri(g,m):
+    global nv,ni
     for q in polys(g):
-        q=q.simplify(.04)
-        if q.area<.3 or q.geom_type!='Polygon':continue
-        rs=[list(q.exterior.coords[:-1])]+[list(r.coords[:-1]) for r in q.interiors if Polygon(r).area>.2]
+        if q.area<.02 or q.geom_type!='Polygon':continue
+        rs=[list(q.exterior.coords[:-1])]+[list(r.coords[:-1]) for r in q.interiors if Polygon(r).area>.05]
         v=np.array([p for r in rs for p in r],np.float64);e=np.cumsum([len(r) for r in rs]).astype(np.uint32)
-        t=earcut.triangulate_float64(v,e).reshape(-1,3);b0=sum(len(x) for x in verts)
-        # 保证朝上（x东 y北 逆时针）
+        t=earcut.triangulate_float64(v,e).reshape(-1,3)
+        if not len(t):continue
         a,b_,c=v[t[:,0]],v[t[:,1]],v[t[:,2]];cr=(b_[:,0]-a[:,0])*(c[:,1]-a[:,1])-(b_[:,1]-a[:,1])*(c[:,0]-a[:,0]);t[cr<0]=t[cr<0][:,::-1]
-        verts.append(v);mats.append(np.full(len(v),m,np.uint8));idx.append(t+b0)
-# 分成 256 m 的块，便于剔除
-tiles=[]
-bx=total.bounds;S0=256
-for n,g in layers.items():prepare(g)
-for ix in range(int(bx[0]//S0),int(bx[2]//S0)+1):
-    for iy in range(int(bx[1]//S0),int(bx[3]//S0)+1):
-        cell=box(ix*S0,iy*S0,(ix+1)*S0,(iy+1)*S0);i0=sum(len(x) for x in idx)
-        for n,g in layers.items():tri(g.intersection(cell),MATID[n])
-        i1=sum(len(x) for x in idx)
-        if i1>i0:tiles.append([ix*S0,iy*S0,i0*3,(i1-i0)*3])
+        verts.append(v);mats.append(np.full(len(v),m,np.uint8));idx.append(t+nv);nv+=len(v);ni+=len(t)
+def cells(x0,y0,n):
+    """块内全部网格三角形（与 Hf 同一种对角线切法）"""
+    o=[]
+    for i in range(n):
+        for j in range(n):
+            a=x0+i*TS;b_=y0+j*TS;o+=[[(a,b_),(a+TS,b_),(a+TS,b_+TS)],[(a,b_),(a+TS,b_+TS),(a,b_+TS)]]
+    return shapely.polygons(np.array(o)),np.array(o)
+def clip(g,T,Tv,m):
+    """面沿网格三角形裁开：整块三角形直接合并成大片，零碎的逐个三角化"""
+    if g.is_empty:return
+    shapely.prepare(g);ct=shapely.contains_properly(g,T);hit=shapely.intersects(g,T)&~ct
+    global nv,ni
+    if ct.any():
+        v=Tv[ct].reshape(-1,2);u,inv=np.unique(v.round(3),axis=0,return_inverse=True);verts.append(u);mats.append(np.full(len(u),m,np.uint8));idx.append(inv.reshape(-1,3)+nv);nv+=len(u);ni+=int(ct.sum())
+    for q in shapely.intersection(g,T[hit]):tri(q,m)
+tiles=[];bx=total.bounds;S0=240
+for ix in range(int((bx[0]-TX)//S0),int((bx[2]-TX)//S0)+1):
+    for iy in range(int((bx[1]-TY)//S0),int((bx[3]-TY)//S0)+1):
+        x0_,y0_=TX+ix*S0,TY+iy*S0;cell=box(x0_,y0_,x0_+S0,y0_+S0);i0=ni;T_,Tv=cells(x0_,y0_,int(S0/TS))
+        for n,g in layers.items():clip(g.intersection(cell),T_,Tv,MATID[n])
+        if ni>i0:tiles.append([x0_,y0_,i0*3,(ni-i0)*3])
 GV=np.concatenate(verts).astype(np.float32);GM=np.concatenate(mats);GI=np.concatenate(idx).astype(np.uint32)
-i0=len(verts);wv0=len(verts);tw=len(idx)
-verts,idx,mats=[],[],[];tri(water,0);WV=np.concatenate(verts).astype(np.float32);WI=np.concatenate(idx).astype(np.uint32)
-verts,idx,mats=[],[],[];tri(Polygon([(-800,-960),(1120,-960),(1120,1440),(-800,1440)]).difference(water.buffer(.12)).simplify(.05),0);UV_=np.concatenate(verts).astype(np.float32);UI_=np.concatenate(idx).astype(np.uint32)  # 垫底面，遮住地面拼缝
+verts,idx,mats=[],[],[];nv=ni=0;tri(water.simplify(.04),0)
+for q in []:pass
+WV=np.concatenate(verts).astype(np.float32);WI=np.concatenate(idx).astype(np.uint32)
+verts,idx,mats=[],[],[];nv=ni=0;und=box(TX,TY,TX+(TNX-1)*TS,TY+(TNY-1)*TS).difference(water.buffer(.12)).simplify(.03)
+for ix in range(8):
+    for iy in range(10):x0_,y0_=TX+ix*S0,TY+iy*S0;T_,Tv=cells(x0_,y0_,20);clip(und.intersection(box(x0_,y0_,x0_+S0,y0_+S0)),T_,Tv,0)
+UV_=np.concatenate(verts).astype(np.float32);UI_=np.concatenate(idx).astype(np.uint32)  # 垫底面：校外地面 + 沥青边缘下面，遮住拼缝
 print('垫底',len(UI_));print('地面三角形',len(GI),'水面',len(WI),'块',len(tiles))
 def rings(g,mn=1):return [list(r.coords) for q in polys(g) for r in [q.exterior,*q.interiors] if r.length>mn]
-kerb=[LineString(r) for r in rings(layers['asphalt'],3)]
+kerb=[LineString(r) for r in rings(layers['asphalt'],3)];flush=[]
 no=U([layers['parking'].buffer(.15),water.buffer(.3),GATE.buffer(.2),bridge.buffer(1)]);kl=[]
 for k in kerb:
+    e_=k.intersection(no);flush+=[list(q.coords) for q in getattr(e_,'geoms',[e_]) if q.geom_type=='LineString' and q.length>.4]
     d=k.difference(no);kl+=[[p for p in q.simplify(.05).coords] for q in getattr(d,'geoms',[d]) if q.geom_type=='LineString' and q.length>1]
 bank=[[p for p in LineString(r).simplify(.08).coords] for r in rings(water,4)]
 # 桥栏杆：桥面边缘落在水面里的部分
@@ -202,22 +239,24 @@ for a,b_ in es:
     while k<L-2:
         x=a[0]+(b_[0]-a[0])*k/L+out*1.7;y=a[1]+(b_[1]-a[1])*k/L;add(x,y,1,rnd.uniform(.72,.95),5,H=U([BU,asph.buffer(-1)]));k+=rnd.uniform(7.5,9.5)
 for t in D['trees']:add(*t,rnd.choice([0,1,1,2,6]),rnd.uniform(.8,1.1),3,hard2)
-def along(pts,off,step,sp,mind,H):
+def along(pts,off,step,sp,mind,H,hs=1.):
     L=LineString(pts);k=rnd.uniform(1,step);n=0
     while k<L.length:
         p=L.interpolate(k);q=L.interpolate(min(k+.5,L.length));o=L.interpolate(max(0,k-.5));dx,dy=q.x-o.x,q.y-o.y;d=math.hypot(dx,dy) or 1
         s=sp() if callable(sp) else sp
-        n+=add(p.x-dy/d*off+rnd.uniform(-.25,.25),p.y+dx/d*off+rnd.uniform(-.25,.25),s,rnd.uniform(.85,1.18),mind,H);k+=step*rnd.uniform(.92,1.1)
+        n+=add(p.x-dy/d*off+rnd.uniform(-.25,.25),p.y+dx/d*off+rnd.uniform(-.25,.25),s,hs*rnd.uniform(.86,1.16),mind,H);k+=step*rnd.uniform(.92,1.1)
     return n
 for r in D['tree_rows']:along(r['pts'],0,5.5,rnd.choice([0,1,2]),4,hard2)
 RS={'清华路':0,'学堂路':2,'新民路':1,'至善路':2,'明德路':0,'紫荆路':1,'熙春路':1,'近春路':0,'光华路':0,'日新路':1}
+# 学堂路：京张铁路旧路基，1970 年代成路，两侧是高大的白杨（维基百科）；新民路的树明显矮（用户提供），具体米数为估计
+RH={'学堂路':1.36,'新民路':.62,'清华路':1.08,'至善路':1.02,'明德路':.78,'紫荆路':.80,'日新路':.74,'光华路':.74,'近春路':.95,'熙春路':1.0}
 for r in sorted(A,key=lambda r:r['name']!='清华路'):
     if r['cls'] in SIDE:
         sp=RS.get(r['name'],[1,1,2,0,1][hsh(r['name'] or r['id'])%5])
-        for s in(-1,1):along(r['pts'],s*(r['w']/2+1.15),6.2 if sp!=2 else 5.2,sp,4.6,hard2)
+        for s in(-1,1):along(r['pts'],s*(r['w']/2+1.15),6.2 if sp!=2 else 5.6,sp,4.6,hard2,RH.get(r['name'],[.75,.9,1.05,1.2][hsh(r['name'] or r['id'])//5%4]))
     elif r['cls']=='service' and LineString(r['pts']).length>35:
         sp=[1,0,1,6,2][hsh(r['id'])%5]
-        for s in(-1,1):along(r['pts'],s*(r['w']/2+1.3),7.5,sp,5,hard)
+        for s in(-1,1):along(r['pts'],s*(r['w']/2+1.3),7.5,sp,5,hard,[.7,.85,1.,1.15][hsh(r['id'])//5%4])
 gr=[(P(q),q['kind']) for q in D['green'] if q['name']!='大草坪'];gt=STRtree([g for g,_ in gr]);pond=U([P(q) for q in D['water']]);
 big=U([P(q) for q in D['water'] if P(q).area>1500]);prepare(big);near=big.buffer(9);prepare(near)
 x0,y0,x1,y1=CAMPUS.bounds
@@ -229,7 +268,7 @@ for _ in range(60000):
     wood='forest' in k or 'wood' in k;pr=1 if wood else .5 if k else .3
     if rnd.random()>pr:continue
     sp=rnd.choices([0,1,2,3,4,6],[2,5,3,3 if wood else 2,1,1.2] if not k else [2,5,2.5,3.5,1.6,1.6])[0]
-    add(x,y,sp,rnd.uniform(.7,1.2),{0:5.5,1:6.5,2:5,3:4,4:7.5,6:5}[sp]*(1 if wood else 1.5))
+    add(x,y,sp,rnd.triangular(.55,1.45,.95),{0:5.5,1:6.5,2:5,3:4,4:7.5,6:5}[sp]*(1 if wood else 1.5))
 print('树',len(trees),[sum(t[2]==i for t in trees) for i in range(7)])
 T=np.array([(x,y,sp,sc,rnd.random()) for x,y,sp,sc,_ in trees],np.float32)
 # ---------- 路灯、长椅、停放的自行车 ----------
@@ -303,6 +342,11 @@ gold=gaussian_filter(gold,3.2)*62;oth=gaussian_filter(oth,3.8)*70
 gm=raster(U([layers['grass'],layers['lawn']]))
 for n in('asphalt','plaza','foot','walk','parking','pitch','track','court','apron'):gm[raster(layers[n])>0]=0
 Image.fromarray(np.stack([np.clip(gold*200,0,255),np.clip(oth*170,0,255),gm],-1).astype(np.uint8)).save('data/cache/mask.png')
+# 掩膜二：R=到沥青边缘的有符号距离(±4 m，>0.5 在路面上) G=到建筑墙根距离(0..6 m) B=到草地边缘的有符号距离(±3 m)
+from scipy.ndimage import distance_transform_edt as edt
+def sd(m,r):return np.clip((edt(m)-edt(~m))/r*.5+.5,0,1)
+am=raster(U([layers['asphalt'],layers['parking']]),sc=2)>0;g2=raster(U([layers['grass'],layers['lawn']]),sc=2)>0;bm=raster(BU,sc=2)>0
+m2=np.stack([sd(am,8),np.clip(edt(~bm)/12,0,1),sd(g2,6)],-1).reshape(mh,2,mw,2,3).mean((1,3));Image.fromarray((m2*255+.5).astype(np.uint8)).save('assets/mask2.avif',quality=88,subsampling='4:4:4',speed=5);print('mask2',os.path.getsize('assets/mask2.avif')>>10,'KB') if 'os' in globals() else None
 # ---------- 光照烘焙用的高度场 ----------
 hf=np.zeros((mh,mw),np.float32);bid=np.zeros((mh,mw),np.int16)
 for k,(b,g) in enumerate(zip(B,BP)):
@@ -318,15 +362,15 @@ np.savez_compressed('data/cache/hf.npz',hf=hf,bid=bid,style=np.array([b['s'] for
 # ---------- 打包 ----------
 def flat(ls):
     c=np.array([len(l) for l in ls],np.uint32);return c,(np.concatenate([np.array(l,np.float32).reshape(-1,2) for l in ls]) if ls else np.zeros((0,2),np.float32))
-arr={'gv':GV,'gm':GM,'gi':GI,'wv':WV,'wi':WI,'uv':UV_,'ui':UI_,'trees':T,'lamps':np.array(lamps,np.float32),'benches':np.array(benches,np.float32),'bikes':np.array(bikes,np.float32),'lotus':np.array(lotus,np.float32)}
-for n,l in(('kerb',kl),('bank',bank),('rail',rail),('dash',dash),('edge',[list(CAMPUS.exterior.coords)])):arr[n+'c'],arr[n]=flat(l)
+arr={'hg':np.round(HG*100).astype(np.float32),'gv':GV,'gm':GM,'gi':GI,'wv':WV,'wi':WI,'uv':UV_,'ui':UI_,'trees':T,'lamps':np.array(lamps,np.float32),'benches':np.array(benches,np.float32),'bikes':np.array(bikes,np.float32),'lotus':np.array(lotus,np.float32)}
+for n,l in(('kerb',kl),('bank',bank),('rail',rail),('dash',dash),('flush',flush),('edge',[list(CAMPUS.exterior.coords)])):arr[n+'c'],arr[n]=flat(l)
 off=0;man={};blob=b''
 for k,a in arr.items():
     b_=a.tobytes();man[k]=[a.dtype.name,off,int(a.size)];b_+=b'\0'*(-len(b_)%4);blob+=b_;off+=len(b_)
 names=[]
 for r in roads:
     if r['name'] and r['cls'] in ASPH|{'pedestrian','footway'}:names.append({'n':r['name'],'p':r['pts']})
-W={'arrays':man,'tiles':tiles,'buildings':B,'roadnames':names,'landmarks':D['landmarks'],'gates':D['gates'],'mask':[mx0,my0,mw,mh],
+W={'arrays':man,'tiles':tiles,'buildings':B,'roadnames':names,'landmarks':D['landmarks'],'gates':D['gates'],'mask':[mx0,my0,mw,mh],'terrain':[TX,TY,TS,TNX,TNY],
  'map':{'roads':[[r['w'],r['pts']] for r in A+F],'water':[q for q in D['water']],'wl':[l['pts'] for l in D['waterlines']],'green':[{'outer':q['outer'],'holes':q['holes']} for q in D['green']],'sport':[{'outer':q['outer']} for q in D['sport']],'boundary':D['boundary'][0]['outer']}}
 import os;os.makedirs('assets',exist_ok=True)
 j=json.dumps(W,ensure_ascii=False,separators=(',',':')).encode()

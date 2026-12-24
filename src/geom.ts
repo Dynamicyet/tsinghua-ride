@@ -5,9 +5,9 @@ export type P3 = [number, number, number];
 export interface Sty { lay?: number; tint?: P3; F?: number[]; G?: number[]; ao?: number[]; uv?: number[][]; n?: P3; wall?: boolean }
 const F0 = [0, 1, 0, -1], FW = [0, 1, 0, 0], G0 = [0, 1, 0, 0], W: P3 = [1, 1, 1], A1 = [1, 1, 1, 1];
 export class Geo {
-  p: number[] = []; n: number[] = []; u: number[] = []; l: number[] = []; t: number[] = []; f: number[] = []; g: number[] = []; a: number[] = []; ix: number[] = [];
+  p: number[] = []; n: number[] = []; u: number[] = []; l: number[] = []; t: number[] = []; f: number[] = []; g: number[] = []; a: number[] = []; ix: number[] = []; dz = 0;
   vert(p: number[], n: number[], u: number, v: number, s: Sty, ao: number) {
-    this.p.push(p[0], p[2], -p[1]); this.n.push(n[0], n[2], -n[1]); this.u.push(u, v); this.l.push(s.lay ?? L.plaster); const t = s.tint ?? W; this.t.push(t[0], t[1], t[2]);
+    this.p.push(p[0], p[2] + this.dz, -p[1]); this.n.push(n[0], n[2], -n[1]); this.u.push(u, v); this.l.push(s.lay ?? L.plaster); const t = s.tint ?? W; this.t.push(t[0], t[1], t[2]);
     const F = s.F ?? (s.wall ? FW : F0), G = s.G ?? G0; this.f.push(F[0], F[1], F[2], F[3]); this.g.push(G[0], G[1], G[2], G[3]); this.a.push(ao); return this.l.length - 1;
   }
   quad(a: number[], b: number[], c: number[], d: number[], s: Sty = {}) {

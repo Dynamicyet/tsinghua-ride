@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { pixels, world } from './data';
 import { FR, SOFT } from './shadow';
+import { uH, uHB, TERR } from './terrain';
+import mask2Url from '../assets/mask2.avif?url';
 import presets from '../assets/presets.json';
 const texUrls = import.meta.glob('../assets/tex/*.avif', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const giUrls = import.meta.glob('../assets/gi/*.avif', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -15,20 +17,20 @@ export const SEASON = { autumn: 0, green: 1, snow: 2 } as Record<string, number>
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const U = {
   giA: { value: null as any }, giL: { value: null as any }, giD: { value: null as any }, giScale: { value: 1 }, giBox: { value: new THREE.Vector4() }, giGain: { value: 1 },
-  uTime: { value: 0 }, uWind: { value: 0.5 }, uSnow: { value: 0 }, uLit: { value: 0.2 }, uSunDir: { value: v3(0, 1, 0) }, uNoise: { value: null as any }, uFade: { value: 1 }, uFr: FR, uSoft: SOFT,
+  uTime: { value: 0 }, uWind: { value: 0.5 }, uSnow: { value: 0 }, uLit: { value: 0.2 }, uSunDir: { value: v3(0, 1, 0) }, uNoise: { value: null as any }, uFade: { value: 1 }, uFr: FR, uSoft: SOFT, uH, uHB, uMask2: { value: null as any },
   uWear: { value: null as any }, tC: { value: null as any }, tN: { value: null as any }, uLS: { value: SIZE }, uMask: { value: null as any }, uSeason: { value: 0 },
   uLeafTint: { value: Array.from({ length: 8 }, () => v3(1, 1, 1)) }, uGrassTint: { value: v3(1, 1, 1) },
 };
 export const PARS = /* glsl */`
 uniform highp sampler3D giA, giL, giD; uniform float giScale, giGain, uTime, uWind, uSnow, uLit, uSeason; uniform vec4 giBox; uniform vec3 uSunDir; uniform sampler2D uNoise;
-vec3 giUV( vec3 p ) { return vec3( ( p.x - giBox.x ) / giBox.z, ( - p.z - giBox.y ) / giBox.w, ( ( log2( 1.0 + max( p.y, 0.0 ) / 1.5 ) - 0.5 ) / 0.9 + 0.5 ) / 6.0 ); }
+${TERR}vec3 giUV( vec3 p ) { return vec3( ( p.x - giBox.x ) / giBox.z, ( - p.z - giBox.y ) / giBox.w, ( ( log2( 1.0 + max( p.y, 0.0 ) / 1.5 ) - 0.5 ) / 0.9 + 0.5 ) / 6.0 ); }
 struct GI { vec4 a; vec3 l; vec3 d; };
-GI sampleGI( vec3 p ) { vec3 u = giUV( p ); GI g; vec4 a = texture( giA, u ); g.a = vec4( ( a.xyz - 0.5 ) * 3.0, a.w * 0.5 ); vec3 l = texture( giL, u ).rgb; g.l = l * l * giScale; g.d = ( texture( giD, u ).rgb - 0.5 ) * 4.0; g.a.xyz = vec3( g.a.x, g.a.z, - g.a.y ); g.d = vec3( g.d.x, g.d.z, - g.d.y ); return g; }
+GI sampleGI( vec3 p ) { p.y -= terr( p.xz ); vec3 u = giUV( p ); GI g; vec4 a = texture( giA, u ); g.a = vec4( ( a.xyz - 0.5 ) * 3.0, a.w * 0.5 ); vec3 l = texture( giL, u ).rgb; g.l = l * l * giScale; g.d = ( texture( giD, u ).rgb - 0.5 ) * 4.0; g.a.xyz = vec3( g.a.x, g.a.z, - g.a.y ); g.d = vec3( g.d.x, g.d.z, - g.d.y ); return g; }
 float giOcc( GI g, vec3 n ) { return clamp( ( g.a.w + 0.6667 * dot( g.a.xyz, n ) ) / ( 0.52 + 0.5 * n.y ), 0.0, 1.0 ); }
 float giSpec( GI g, vec3 r ) { return smoothstep( 0.12, 0.8, g.a.w + dot( g.a.xyz, r ) * 0.9 ); }
 vec3 giBounce( GI g, vec3 n ) { return g.l * max( 0.12, 1.0 + 0.6667 * dot( g.d, n ) ) * giGain; }
 `;
-const VPARS = 'varying vec3 vWP; varying vec3 vIO;\nuniform float uTime, uWind, uSnow, uSeason;\n';
+const VPARS = 'varying vec3 vWP; varying vec3 vIO;\nuniform float uTime, uWind, uSnow, uSeason;\n' + TERR;
 export interface PatchOpts { key: string; vpars?: string; vbegin?: string; vnormal?: string; fpars?: string; fcolor?: string; frough?: string; fnormal?: string; fphys?: string; femis?: string; flight?: string; trans?: string; giOff?: string; fspec?: string; fao?: string; uniforms?: Record<string, any> }
 /** 给 MeshStandardMaterial 打补丁 */
 export function patch<T extends THREE.Material>(m: T, o: PatchOpts): T {
@@ -61,7 +63,7 @@ export function patch<T extends THREE.Material>(m: T, o: PatchOpts): T {
 // ---------------- 通用材质 ----------------
 const UBER_F = /* glsl */`
 precision highp sampler2DArray;
-uniform sampler2DArray tC, tN; uniform float uLS[22]; uniform sampler2D uMask, uWear; uniform vec3 uGrassTint;
+uniform sampler2DArray tC, tN; uniform float uLS[22]; uniform sampler2D uMask, uMask2, uWear; uniform vec3 uGrassTint;
 varying vec2 vUM; varying vec3 vTint; flat varying vec4 vF, vG; flat varying float vLay; varying float vAO; flat varying float vGround;
 float h11( float n ) { return fract( sin( n * 12.9898 ) * 43758.5453 ); }
 float h21( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
@@ -75,7 +77,7 @@ void lay( float l, vec2 uv, out vec3 c, out vec3 n ) {
     c = mix( ca, cb, f ); n = mix( textureGrad( tN, vec3( uv + a, l ), dx, dy ).rgb, textureGrad( tN, vec3( uv + b, l ), dx, dy ).rgb, f );
   } else { c = textureGrad( tC, vec3( uv, l ), dx, dy ).rgb; n = textureGrad( tN, vec3( uv, l ), dx, dy ).rgb; }
 }
-float gGlass = 0.0, gSun = 1.0; vec3 gEm = vec3( 0.0 ); vec3 gN = vec3( 0.0, 0.0, 1.0 ); vec3 gT, gB, gNw; float gRough = 0.8, gA = 1.0, gSnowK = 1.0;
+float gGlass = 0.0, gWet = 0.0, gSun = 1.0; vec3 gEm = vec3( 0.0 ); vec3 gN = vec3( 0.0, 0.0, 1.0 ); vec3 gT, gB, gNw; float gRough = 0.8, gA = 1.0, gSnowK = 1.0;
 // 窗：宽 高 窗台高 洞深 | 竖分格 横分格 窗框灰度 窗台突出
 const vec4 WA[13] = vec4[13]( vec4( 1.45, 2.15, 0.95, 0.22 ), vec4( 1.25, 1.5, 0.95, 0.16 ), vec4( 2.5, 1.95, 0.95, 0.2 ), vec4( 1.5, 2.5, 0.75, 0.3 ), vec4( 9.0, 9.0, 0.0, 0.05 ), vec4( 1.7, 1.75, 0.9, 0.14 ), vec4( 1.65, 1.5, 0.95, 0.12 ), vec4( 9.0, 9.0, 0.0, 0.04 ), vec4( 9.0, 9.0, 0.0, 0.04 ), vec4( 1.35, 2.6, 0.8, 0.26 ), vec4( 2.3, 2.1, 1.0, 0.22 ), vec4( 9.0, 9.0, 0.0, 0.04 ), vec4( 9.0, 9.0, 0.0, 0.03 ) );
 const vec4 WB[13] = vec4[13]( vec4( 3.0, 4.0, 0.12, 1.0 ), vec4( 2.0, 2.0, 0.3, 1.0 ), vec4( 3.0, 2.0, 0.16, 0.6 ), vec4( 2.0, 3.0, 0.12, 0.0 ), vec4( 2.0, 2.0, 0.3, 0.0 ), vec4( 2.0, 1.0, 0.75, 0.5 ), vec4( 2.0, 1.0, 0.7, 0.4 ), vec4( 2.0, 2.0, 0.07, 0.0 ), vec4( 2.0, 2.0, 0.6, 0.0 ), vec4( 2.0, 4.0, 0.08, 0.0 ), vec4( 4.0, 3.0, 0.1, 1.0 ), vec4( 2.0, 2.0, 0.22, 0.0 ), vec4( 2.0, 2.0, 0.1, 0.0 ) );
@@ -109,7 +111,12 @@ void facade( inout vec3 alb ) {
   vec2 e = g + l.xy / max( l.z, 0.02 ) * z, sf = hf - abs( e ); gSun = smoothstep( -0.015, 0.015, min( sf.x, sf.y ) ); gSnowK = 0.0;
 }
 void surface( inout vec4 dc ) {
-  vec3 c, n; float l = vLay; lay( l, vUM, c, n ); gNw = normalize( vGround > 0.5 ? vec3( 0.0, 1.0, 0.0 ) : cross( dFdx( vWP ), dFdy( vWP ) ) );
+  float hY = vWP.y - terr( vWP.xz );
+  vec3 c, n; float l = vLay; vec2 um = vUM; vec3 mq = vec3( 0.0, 1.0, 0.5 ); float pomS = 0.0;
+  if ( vGround > 0.5 ) { mq = texture( uMask2, ( vec2( vWP.x, - vWP.z ) - giBox.xy ) / giBox.zw ).rgb;
+    if ( l > 9.5 && l < 12.5 || l > 18.5 && l < 19.5 ) { // 铺装：砖缝视差（近处）
+      vec3 Vv = cameraPosition - vWP; float dd = length( Vv ), kf = 1.0 - smoothstep( 9.0, 16.0, dd ); if ( kf > 0.0 ) { vec2 vd = vec2( Vv.x, - Vv.z ) / max( Vv.y, 0.25 * dd ), st = - vd * 0.016 * kf / 7.0 / uLS[ int( l + 0.5 ) ], u = um / uLS[ int( l + 0.5 ) ], dx = dFdx( u ), dy = dFdy( u ); float t0 = l < 10.5 ? 0.16 : l < 11.5 ? 0.12 : l < 12.5 ? 0.10 : 0.10, z = 0.0, hh = 0.0; for ( int i = 0; i < 7; i ++ ) { hh = 1.0 - smoothstep( t0 * 0.5, t0 * 1.5, dot( textureGrad( tC, vec3( u, l ), dx, dy ).rgb, vec3( 0.3, 0.59, 0.11 ) ) ); if ( hh <= z ) break; z += 1.0 / 7.0; u += st; } um = u * uLS[ int( l + 0.5 ) ]; pomS = hh * kf; } } }
+  lay( l, um, c, n ); gNw = normalize( vGround > 0.5 ? vec3( 0.0, 1.0, 0.0 ) : cross( dFdx( vWP ), dFdy( vWP ) ) );
   gN = vec3( ( n.xy * 2.0 - 1.0 ), 0.0 ); gN.z = sqrt( max( 0.05, 1.0 - dot( gN.xy, gN.xy ) ) ); gRough = n.z; c *= vTint; { float mx_ = max( c.r, max( c.g, c.b ) ); c *= mx_ > 0.40 ? ( 0.40 + 0.22 * ( 1.0 - exp( - ( mx_ - 0.40 ) / 0.26 ) ) ) / mx_ : 1.0; if ( l > 2.5 && l < 5.5 ) c *= vec3( 1.0, 0.965, 0.89 ); } // 白石白墙反照率不超过真实范围，避免过曝成一片
   float m1 = ns( ( vWP.xz + vWP.y * vec2( 0.6, 0.9 ) ) * 0.021 ), m2 = ns( ( vWP.xz - vWP.y * 0.8 ) * 0.0047 + 0.3 ); c *= 0.8 + 0.28 * m1 + 0.16 * m2;
   if ( vGround > 0.5 ) {
@@ -119,8 +126,17 @@ void surface( inout vec4 dc ) {
       if ( vTint.g > 1.01 ) { float st = smoothstep( -0.15, 0.15, sin( ( vWP.x * 0.9976 + vWP.z * 0.0698 ) * 2.1 ) ); c *= 0.93 + 0.13 * st; } // 大草坪
       float g1 = ns( vWP.xz * 0.31 ), g2 = ns( vWP.xz * 1.7 + 0.2 ), g3 = ns( vWP.xz * 0.027 + 0.4 ); c *= 0.62 + 0.42 * g1 + 0.34 * g2; c = mix( c, c * vec3( 1.22, 1.06, 0.60 ), smoothstep( 0.45, 0.8, g3 * 0.7 + g1 * 0.35 ) * ( uSeason < 0.5 ? 0.8 : 0.3 ) ); gN.xy = gN.xy * 0.9 + ( vec2( ns( vWP.xz * 0.9 + 0.1 ), ns( vWP.zx * 0.9 + 0.6 ) ) - 0.5 ) * 0.9; }
     else { float stn = ns( vWP.xz * 0.11 + 0.2 ); c *= 0.86 + 0.24 * stn; if ( l < 9.5 && l > 8.5 ) { gRough = mix( gRough, 0.62, 0.4 * smoothstep( 0.4, 0.7, m1 ) ); float cr = abs( ns( vWP.xz * 0.035 ) - 0.5 ); c *= 1.0 - 0.14 * ( 1.0 - smoothstep( 0.0, 0.004 + fwidth( cr ), cr ) ) * smoothstep( 0.45, 0.6, m2 ); } }
+    float de = ( mq.r - 0.5 ) * 8.0, dg = ( mq.b - 0.5 ) * 6.0, dw = mq.g * 6.0, w1 = ns( vWP.xz * 0.43 + 0.1 ), w3 = texture( uWear, vWP.xz * 0.13 ).g, px2 = fwidth( vWP.x ) + fwidth( vWP.z ); vec2 wq2 = vec2( vWP.x, - vWP.z );
+    if ( l > 8.5 && l < 9.5 ) { // 沥青：骨料、轮迹、修补块、裂缝、排水沟边的灰泥、未干的湿痕
+      gN.xy *= 1.7; float gut = 1.0 - smoothstep( 0.05, 0.75 + 0.5 * w1, de ), whl = smoothstep( 0.8, 1.5, de ) * ( 1.0 - smoothstep( 2.0, 2.8, de ) ); c *= 0.86 + 0.30 * w3; c *= 1.0 + 0.10 * whl; c = mix( c, c * vec3( 0.66, 0.60, 0.50 ) + vec3( 0.012, 0.010, 0.006 ), gut * ( 0.45 + 0.4 * w1 ) );
+      vec2 pc = wq2 / vec2( 4.3, 3.1 ), pi_ = floor( pc ), pf = fract( pc ); float ph = h21( pi_ + 5.1 ); if ( ph > 0.86 && de > 0.35 ) { vec2 hs = vec2( 0.20, 0.17 ) + 0.18 * vec2( h21( pi_ + 1.7 ), h21( pi_ + 8.3 ) ), dq = ( abs( pf - 0.5 ) - hs ) * vec2( 4.3, 3.1 ); float in_ = max( dq.x, dq.y ); c *= mix( 1.0, ph > 0.94 ? 0.70 : 0.82, 1.0 - smoothstep( -0.02, 0.01, in_ ) ); c *= 1.0 - 0.45 * ( 1.0 - smoothstep( 0.0, 0.035 + px2, abs( in_ ) ) ); }
+      float ck = texture( uWear, wq2 * 0.105 ).b * smoothstep( 0.10, 0.02, px2 ); c *= 1.0 - 0.55 * ck; gN.xy += ck * 0.3;
+      float wet = smoothstep( 0.60, 0.74, ns( vWP.xz * 0.043 + 0.31 ) * 0.75 + w1 * 0.25 + 0.20 * gut ) * ( uSeason < 0.5 ? 1.0 : 0.0 ); c *= mix( 1.0, 0.55, wet ); gRough = mix( gRough, 0.16 + 0.25 * w3, wet * 0.85 ); gN.xy *= 1.0 - 0.75 * wet; gSnowK = 1.0; gWet = wet; }
+    else if ( l > 9.5 && l < 12.5 || l > 18.5 && l < 19.5 ) { gN.xy *= 1.5; c *= 0.78 + 0.42 * w3; c *= 1.0 - 0.5 * pomS; c = mix( c, c * vec3( 0.60, 0.66, 0.42 ), 0.65 * smoothstep( 0.45, 0.75, w1 * 0.5 + w3 * 0.6 ) * ( 0.35 + 0.65 * ( 1.0 - smoothstep( 0.0, 0.7, max( - dg, 0.0 ) ) ) ) * ( 0.3 + 0.7 * pomS ) ); c *= mix( 0.62, 1.0, smoothstep( 0.0, 0.45, - dg + 0.25 * w1 ) ); }
+    else if ( l > 12.5 && l < 13.5 ) { float ed = 1.0 - smoothstep( 0.0, 0.55, dg + 0.35 * ( w1 - 0.5 ) ); c = mix( c, vec3( 0.105, 0.078, 0.05 ) * ( 0.7 + 0.6 * w3 ), ed * 0.55 ); }
+    c *= mix( 0.60, 1.0, smoothstep( 0.0, 1.1, dw + 0.3 * ( w1 - 0.5 ) ) ); // 墙根的遮蔽与灰
     // 落叶：远处用贴图比例，近处一片片
-    if ( uSeason < 1.5 ) { float amt = ( mk.r + mk.g * 0.75 ) * ( uSeason < 0.5 ? 1.0 : 0.14 ) * ( l < 9.5 ? 0.6 : 1.0 ), gd = mk.r / ( mk.r + mk.g + 1e-3 ); amt = clamp( amt * ( 0.35 + 1.4 * ns( vWP.xz * 0.06 + 0.5 ) ), 0.0, 0.93 );
+    if ( uSeason < 1.5 ) { float amt = ( mk.r + mk.g * 0.75 ) * ( uSeason < 0.5 ? 1.0 : 0.14 ) * ( l < 9.5 ? 0.6 : 1.0 ), gd = mk.r / ( mk.r + mk.g + 1e-3 ); amt *= 1.0 + 1.6 * ( l > 8.5 && l < 9.5 ? 1.0 - smoothstep( 0.1, 0.9, de ) : 0.0 ) + 0.8 * ( 1.0 - smoothstep( 0.0, 1.2, dw ) ); amt = clamp( amt * ( 0.35 + 1.4 * ns( vWP.xz * 0.06 + 0.5 ) ), 0.0, 0.93 );
       if ( amt > 0.01 ) { vec2 gp = vWP.xz / 0.085; vec2 ci = floor( gp ); float cov = 0.0, id = 0.0, shd = 0.0, vein = 1.0; for ( int j = 0; j < 4; j ++ ) { vec2 cc = ci + vec2( float( j & 1 ), float( j >> 1 ) ) - 0.5 + step( 0.5, fract( gp ) ) - 0.5; vec2 ce = floor( cc + 0.5 ); float h = h21( ce ); vec2 of = vec2( h21( ce + 7.7 ), h21( ce + 3.3 ) ); vec2 r = gp - ce - of; float a = h * 6.28; r = mat2( cos( a ), sin( a ), - sin( a ), cos( a ) ) * r; float sd, vn; if ( h21( ce + 5.5 ) < gd ) { vec2 q = r + vec2( 0.0, 0.36 ); float th = atan( q.x, q.y ), ln = length( q ), rim = 0.74 + 0.025 * sin( th * 19.0 + h * 40.0 ) - 0.2 * exp( - th * th * 70.0 ); sd = max( ln - rim, ( abs( th ) - 1.02 ) * max( ln, 0.08 ) ); sd = min( sd, max( abs( q.x ) - 0.018, abs( q.y + 0.16 ) - 0.17 ) ); vn = 0.86 + 0.14 * sin( th * 46.0 ); } else { float yy = r.y / 0.50, wd = 0.27 * ( 1.0 - yy * yy ) * ( 1.0 - 0.35 * yy ); sd = max( abs( r.x ) - wd, abs( r.y ) - 0.5 ); vn = 0.88 + 0.16 * smoothstep( 0.0, 0.05, abs( r.x ) ) * ( 0.9 + 0.1 * sin( ( r.y - abs( r.x ) ) * 60.0 ) ); }
         float hv = step( h21( ce + 1.1 ), amt ), aa = fwidth( gp.x ) + fwidth( gp.y ), on = hv * ( 1.0 - smoothstep( -0.35 * aa, 0.35 * aa, sd ) ); shd = max( shd, hv * ( 1.0 - smoothstep( -0.05, 0.16, sd ) ) ); if ( on > cov ) { cov = on; id = h; vein = vn; } }
         float far = smoothstep( 0.02, 0.09, fwidth( vWP.x ) + fwidth( vWP.z ) ); vec3 lc, ln; lay( gd > h21( ci + 0.5 ) ? 14.0 : 15.0, vWP.xz, lc, ln ); vec3 one = mix( vec3( 0.36, 0.2, 0.08 ), vec3( 0.72, 0.46, 0.09 ), id ); one = mix( one, vec3( 0.80, 0.55, 0.08 ) * ( 0.75 + 0.4 * id ), step( id * 0.6 + 0.2, gd ) ); lc = mix( one * vein, lc * 1.05, 0.25 ); c *= 1.0 - 0.45 * shd * ( 1.0 - far );
@@ -136,7 +152,7 @@ void surface( inout vec4 dc ) {
       // 檐下长流痕（立面知道墙顶高度；其余石作按 3.4 m 一段随机出现）
       float top = vF.z > 0.5 ? vF.w + vG.x * vG.y + 0.1 - vUM.y : mod( - vWP.y, 3.4 ), wet = smoothstep( 0.42, 0.72, ns( vec2( hq * 0.031, 0.37 + floor( vF.z > 0.5 ? 0.0 : - vWP.y / 3.4 ) * 0.31 ) ) ) * ( vF.z > 0.5 ? 1.0 : 0.55 ); c = mix( c, c * vec3( 0.46, 0.44, 0.40 ), leak( hq, top, 3.2, 0 ) * ( 0.22 + 0.62 * wet ) * ( pl ? 0.9 : 0.75 ) );
       // 墙根返潮：深色潮线、青苔、泛白
-      float dm = leak( hq, vWP.y, 0.9 + 0.7 * s2, 2 ); c = mix( c, c * vec3( 0.50, 0.50, 0.43 ), clamp( dm * 1.25, 0.0, 0.85 ) ); c = mix( c, c * 0.75 + vec3( 0.10, 0.095, 0.085 ), 0.30 * smoothstep( 0.5, 1.0, vWP.y ) * ( 1.0 - smoothstep( 1.0, 1.9, vWP.y + s2 ) ) * smoothstep( 0.4, 0.7, bl ) );
+      float dm = leak( hq, max( hY, 0.0 ), 0.9 + 0.7 * s2, 2 ); c = mix( c, c * vec3( 0.50, 0.50, 0.43 ), clamp( dm * 1.25, 0.0, 0.85 ) ); c = mix( c, c * 0.75 + vec3( 0.10, 0.095, 0.085 ), 0.30 * smoothstep( 0.5, 1.0, hY ) * ( 1.0 - smoothstep( 1.0, 1.9, hY + s2 ) ) * smoothstep( 0.4, 0.7, bl ) );
       if ( pl && gNw.y < 0.5 ) { // 抹灰、石材：裂纹、修补块
         float ck = texture( uWear, wq * 0.27 ).b * smoothstep( 0.06, 0.012, px ); c *= 1.0 - 0.42 * ck; vec2 pc = wq / vec2( 2.7, 1.9 ), pi_ = floor( pc ), pf = fract( pc ); float ph = h21( pi_ + 3.1 ); if ( l > 3.5 && l < 4.5 && ph > 0.86 ) { vec2 hs = vec2( 0.22, 0.20 ) + 0.16 * vec2( h21( pi_ + 1.7 ), h21( pi_ + 8.3 ) ), dq = abs( pf - 0.5 ) - hs + 0.05 * ( s2 - 0.5 ); float in_ = max( dq.x * 2.7, dq.y * 1.9 ); c *= 1.0 + ( ph > 0.93 ? 0.10 : -0.10 ) * ( 1.0 - smoothstep( -0.03, 0.0, in_ ) ) - 0.18 * ( 1.0 - smoothstep( 0.0, 0.02 + px, abs( in_ ) ) ); }
         gRough = min( 1.0, gRough + 0.1 ); }
@@ -154,8 +170,8 @@ export function uber(ground: boolean, extra: THREE.MeshStandardMaterialParameter
   const X = (c: string) => ao ? c.replace(/\bvAO\b/g, 'gAO') : c;
   return patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...extra }), {
     key: 'uber' + ground + !!ao, fspec: 'gso = mix( gso, max( gso, smoothstep( -0.15, 0.25, gwR.y ) * 0.85 ), gGlass );', uniforms: ao ? { tAO: { value: ao } } : {}, vpars: V_UBER + (ao ? 'attribute vec2 aUV2; varying vec2 vU2;\n' : ''), vbegin: `vUM = aUM; vTint = aTint; vF = aF; vG = aG; vLay = aLay; vAO = aAO; vGround = ${ground ? '1.0' : '0.0'};${ao ? 'vU2 = aUV2;' : ''}`, fpars: UBER_F + (ao ? 'uniform sampler2D tAO; varying vec2 vU2; float gAO = 1.0;\n' : ''), fcolor: ao ? 'gAO = pow( texture( tAO, vU2 ).r, 0.72 ); surface( diffuseColor ); diffuseColor.rgb *= mix( 0.82, 1.0, gAO );' : 'surface( diffuseColor );',
-    frough: 'roughnessFactor = gRough;', fnormal: `{ vec3 wn = normalize( gT * gN.x + gB * gN.y + ${ground ? 'vec3( 0.0, 1.0, 0.0 )' : 'inverseTransformDirection( normal, viewMatrix )'} * gN.z ); normal = normalize( ( viewMatrix * vec4( wn, 0.0 ) ).xyz ); }`,
-    fphys: 'if ( vGround > 0.5 ) { float k = organic( vLay ) && vLay > 9.5 ? 0.18 : 0.55; material.specularF90 = k; material.specularColor = material.specularColorBlended = vec3( 0.04 * k ); } if ( gGlass > 0.01 ) { material.specularColor = material.specularColorBlended = vec3( mix( 0.04, 0.16, gGlass ) ); material.roughness = mix( material.roughness, 0.06, gGlass ); }',
+    frough: 'roughnessFactor = gRough;', fnormal: `{ vec3 wn = normalize( gT * gN.x + gB * gN.y + inverseTransformDirection( normal, viewMatrix ) * gN.z ); normal = normalize( ( viewMatrix * vec4( wn, 0.0 ) ).xyz ); }`,
+    fphys: 'if ( vGround > 0.5 ) { float k = mix( organic( vLay ) && vLay > 9.5 ? 0.18 : 0.55, 1.0, gWet ); material.specularF90 = k; material.specularColor = material.specularColorBlended = vec3( 0.04 * k ); } if ( gGlass > 0.01 ) { material.specularColor = material.specularColorBlended = vec3( mix( 0.04, 0.16, gGlass ) ); material.roughness = mix( material.roughness, 0.06, gGlass ); }',
     femis: 'totalEmissiveRadiance = gEm;', flight: X('directLight.color *= gSun * mix( 1.0, vAO, 0.35 );'),
     giOff: 'vWP + gwN * 1.5', fao: X('reflectedLight.indirectDiffuse *= vAO * gA; reflectedLight.indirectSpecular *= mix( 1.0, vAO, 0.8 );'),
   });
@@ -174,6 +190,7 @@ export async function loadTextures(aniso: number, half: boolean, prog: (f: numbe
   for (const [f, w] of [[4, .45], [8, .28], [16, .17], [32, .1], [64, .06]]) { const g = Array.from({ length: f * f }, rnd); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N * f, v = y / N * f, i = u | 0, j = v | 0, s = (t: number) => t * t * (3 - 2 * t), fu = s(u - i), fv = s(v - j), q = (p: number, r: number) => g[(r % f) * f + (p % f)]; a[y * N + x] += w * ((q(i, j) * (1 - fu) + q(i + 1, j) * fu) * (1 - fv) + (q(i, j + 1) * (1 - fu) + q(i + 1, j + 1) * fu) * fv); } }
   let lo = 9, hi = 0; for (const x of a) { lo = Math.min(lo, x); hi = Math.max(hi, x); } const d = new Uint8Array(N * N * 4); for (let i = 0; i < N * N; i++) d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = (a[i] - lo) / (hi - lo) * 255;
   const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; U.uNoise.value = t;
+  { const w = await pixels(mask2Url), q = new THREE.DataTexture(w.data as any, w.width, w.height); q.minFilter = q.magFilter = THREE.LinearFilter; q.needsUpdate = true; U.uMask2.value = q; }
   { const w = await pixels(wearUrl), q = new THREE.DataTexture(w.data as any, w.width, w.height); q.wrapS = q.wrapT = THREE.RepeatWrapping; q.minFilter = THREE.LinearMipmapLinearFilter; q.magFilter = THREE.LinearFilter; q.generateMipmaps = true; q.anisotropy = 4; q.needsUpdate = true; U.uWear.value = q; }
   const im = await pixels(maskUrl), mt = new THREE.DataTexture(im.data as any, im.width, im.height); mt.magFilter = mt.minFilter = THREE.LinearFilter; mt.needsUpdate = true; U.uMask.value = mt;
   const [x0, y0, w, h] = world.mask; U.giBox.value.set(x0, y0, w, h);

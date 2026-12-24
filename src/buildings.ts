@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Geo, offset, P3, Sty } from './geom';
 import { Bld, rng } from './data';
 import { L, uber } from './materials';
+import { base } from './terrain';
 const BAY = [3.7, 3.4, 4.0, 3.6, 3.0, 3.6, 3.5];
 import { Kit } from './facade';
 export interface Extra { ac: number[][]; kit: Kit }
@@ -10,6 +11,7 @@ const WW = [[1.45, 2.15, .95], [1.25, 1.5, .95], [2.5, 1.95, .95], [1.5, 2.5, .7
 const area = (r: number[][]) => { let a = 0; r.forEach((p, i) => { const q = r[(i + 1) % r.length]; a += p[0] * q[1] - q[0] * p[1]; }); return a / 2; };
 function inside(p: number[], r: number[][]) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if (r[i][1] > p[1] !== r[j][1] > p[1] && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; }
 export function building(g: Geo, b: Bld, ex: Extra) {
+  const Z = g.dz = base(b.o), B0 = -1.6;
   const R = rng(b.seed * 977 + 13), s = b.s, v = 0.93 + R() * 0.14, w = (R() - 0.5) * 0.06, o = area(b.o) < 0 ? [...b.o].reverse() : b.o, holes = b.i.map(h => area(h) > 0 ? [...h].reverse() : h);
   const T = (r: number, gg: number, bb: number): P3 => [r * v * (1 + w), gg * v, bb * v * (1 - w)];
   const pal: [number, P3][] = [[L.brick_red, T(1, 1, 1)], [L.brick_grey, T(1, 1, 1)], [L.brick_modern, R() < .35 ? T(1.02, .9, .85) : T(1, 1, 1)], [L.stone, T(.84, .79, .71)], [L.concrete, T(.95, .95, .94)], [L.plaster, [T(.76, .73, .67), T(.80, .71, .58), T(.66, .67, .66)][R() * 3 | 0]], [L.plaster, [T(.80, .71, .57), T(.76, .73, .67), T(.74, .59, .48)][R() * 3 | 0]]];
@@ -20,14 +22,14 @@ export function building(g: Geo, b: Bld, ex: Extra) {
   rings.forEach((r, ri) => r.forEach((p, i) => {
     const q = r[(i + 1) % r.length], dx = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dx, dy); if (l < 0.05) return; const ex_ = dx / l, ey = dy / l, nx = ey, ny = -ex_;
     const n = l < 2.6 ? 0 : Math.max(1, Math.round((l - 0.9) / bay)), bw = n ? Math.min((l - 0.7) / n, bay * 1.35) : 1, x0 = U + (l - n * bw) / 2, seed = b.seed % 97 + i * 0.37, F = [x0, bw, n, z0], G = [fl, fh, s, seed];
-    const st: Sty = { lay, tint, F, G, uv: [[U, -0.2], [U + l, -0.2], [U + l, H], [U, H]] }; // 近地与檐下略暗
-    const m = Math.min(1.4, H * .3); g.quad([...p, -0.2], [...q, -0.2], [...q, m], [...p, m], { ...st, uv: [[U, -0.2], [U + l, -0.2], [U + l, m], [U, m]], ao: [.72, .72, 1, 1] }); g.quad([...p, m], [...q, m], [...q, H], [...p, H], { ...st, uv: [[U, m], [U + l, m], [U + l, H], [U, H]] });
+    const st: Sty = { lay, tint, F, G, uv: [[U, B0], [U + l, B0], [U + l, H], [U, H]] }; // 近地与檐下略暗
+    const m = Math.min(1.4, H * .3); g.quad([...p, B0], [...q, B0], [...q, m], [...p, m], { ...st, uv: [[U, B0], [U + l, B0], [U + l, m], [U, m]], ao: [.72, .72, 1, 1] }); g.quad([...p, m], [...q, m], [...q, H], [...p, H], { ...st, uv: [[U, m], [U + l, m], [U + l, H], [U, H]] });
     if (ri === 0 && s === 6 && l > 11 && ny < -0.6 && n >= 3) for (let k = 0; k < n; k += 3) { // 封闭阳台竖列
       const c = (x0 - U) + (k + .5) * bw, hw = bw * .46, d = 1.25, A = [p[0] + ex_ * (c - hw), p[1] + ey * (c - hw)], B = [p[0] + ex_ * (c + hw), p[1] + ey * (c + hw)], A2 = [A[0] + nx * d, A[1] + ny * d], B2 = [B[0] + nx * d, B[1] + ny * d], t2: P3 = [tint[0] * 1.05, tint[1] * 1.05, tint[2] * 1.06];
       const top = z0 + fl * fh - .1; g.quad([...A2, .3], [...B2, .3], [...B2, top], [...A2, top], { lay, tint: t2, F: [.05, hw * 2 - .1, 1, z0], G: [fl, fh, 6, seed + k], uv: [[0, .3], [hw * 2, .3], [hw * 2, top], [0, top]] }); g.quad([...A, .3], [...A2, .3], [...A2, top], [...A, top], { lay, tint: t2, wall: true }); g.quad([...B2, .3], [...B, .3], [...B, top], [...B2, top], { lay, tint: t2, wall: true }); g.quad([...A2, top], [...B2, top], [...B, top], [...A, top], conc); g.quad([...A, .3], [...B, .3], [...B2, .3], [...A2, .3], { ...conc, ao: [.4, .4, .4, .4] });
       for (let f = 1; f < fl; f++) { const z = z0 + f * fh - .12, e = .05; g.quad([A2[0] + nx * e, A2[1] + ny * e, z], [B2[0] + nx * e, B2[1] + ny * e, z], [B2[0] + nx * e, B2[1] + ny * e, z + .14], [A2[0] + nx * e, A2[1] + ny * e, z + .14], trim); g.quad([A2[0] + nx * e, A2[1] + ny * e, z + .14], [B2[0] + nx * e, B2[1] + ny * e, z + .14], [...B2, z + .14], [...A2, z + .14], trim); }
     }
-    const door = ri === 0 && (i === bi || (l > 38 && R() < .5)), dk = Math.floor(n / 2), rot = Math.atan2(ey, ex_), at3 = (u: number, d: number) => [p[0] + ex_ * u + nx * d, p[1] + ey * u + ny * d], put = (k: string, u: number, z: number, sx = 1, sz = 1, d = 0) => { const q = at3(u, d); (ex.kit[k] ??= []).push([q[0], q[1], z, rot, 1, sx, sz]); };
+    const door = ri === 0 && (i === bi || (l > 38 && R() < .5)), dk = Math.floor(n / 2), rot = Math.atan2(ey, ex_), at3 = (u: number, d: number) => [p[0] + ex_ * u + nx * d, p[1] + ey * u + ny * d], put = (k: string, u: number, z: number, sx = 1, sz = 1, d = 0) => { const q = at3(u, d); (ex.kit[k] ??= []).push([q[0], q[1], z + Z, rot, 1, sx, sz]); };
     if (n) { // 立体构件：每窗一套，整栋楼用同一种式样，底层可不同
       const [ww, wh, wz] = WW[s], W_ = Math.min(ww, bw - (s < 4 ? .5 : 0)), H_ = Math.min(wh, fh - wz - (s === 4 ? 0 : .35)), v2 = b.seed % 5, south = ny < -.6; for (let f = 0; f < fl; f++) for (let k = 0; k < n; k++) { if (door && f === 0 && k === dk) continue; const u = (x0 - U) + (k + .5) * bw, z = z0 + f * fh + wz; if (s === 6 && ri === 0 && l > 11 && south && n >= 3 && k % 3 === 0) continue;
         const t = s === 0 ? (f === 0 && fl > 1 && v2 < 3 ? 'w0c' : v2 % 2 ? 'w0b' : 'w0a') : s === 1 ? 'w1' : s === 2 ? (v2 < 3 ? 'w2a' : 'w2b') : s === 3 ? (f === 1 || fl < 3 ? 'w3a' : 'w3b') : s === 4 ? 'w4' : s === 5 ? (f === 0 || (k * 7 + f * 3 + b.seed) % 9 === 0 ? 'w5b' : 'w5a') : f === 0 || (k * 5 + f * 11 + b.seed) % 4 === 0 ? 'w6b' : 'w6a'; s === 4 ? put(t, u, z0 + f * fh + .35, bw / 3, fh / 3.6) : put(t, u, z, W_ / ww, H_ / wh);
@@ -39,14 +41,14 @@ export function building(g: Geo, b: Bld, ex: Extra) {
     if (n > 1 && (s === 0 && b.seed % 5 !== 1 && b.seed % 3 || s === 3 || s === 2 && b.seed % 2)) for (let k = 1; k < n; k++) { const u = (x0 - U) + k * bw, pw = s === 2 ? .34 : .52, d = s === 2 ? .2 : .11, sy: Sty = s === 2 ? conc : s === 3 ? { lay, tint: [tint[0] * 1.04, tint[1] * 1.03, tint[2]], wall: true } : { lay, tint, wall: true }; if (pw + (s < 4 ? WW[s][0] + .36 : 0) > bw + .3) continue; const q = at3(u, d / 2), top = H - (s === 2 ? .1 : .72); g.box(q[0], q[1], .42, top, pw, d, rot, sy); if (s !== 2) { const e = at3(u, d / 2 + .03); g.box(e[0], e[1], top - .22, top, pw + .12, d + .08, rot, trim, true); g.box(e[0], e[1], .42, .78, pw + .1, d + .07, rot, trim); } }
     // 爬山虎：从地面沿窗间墙往上，越高越少
     if (s < 3 && n > 1 && l > 7 && (b.seed * 7 + i * 3) % 10 < (s === 0 ? 6 : 3)) { const ph = b.seed * .7 + i; for (let k = 0; k <= n; k++) { const u = Math.min(l - .6, Math.max(.6, (x0 - U) + k * bw)), hh = (.5 + .5 * Math.sin(k * .55 + ph)) * (.55 + .45 * Math.sin(k * 1.9 + ph * 2)) * (fl + .7); for (let f = 0; f < Math.min(fl, Math.ceil(hh)); f++) put(hh - f > .8 ? 'ivy1' : 'ivy0', u, f ? z0 + f * fh - .2 : 0, Math.max(.55, Math.min(1.25, (bw - WW[s][0] + .3) / 1.7)), 1); } }
-    if ((s === 5 || s === 6 || s === 1) && n > 1) for (let f = 0; f < fl; f++) for (let k = 0; k < n; k++) if (R() < (s === 1 ? .14 : .34)) { const c = (x0 - U) + (k + 1) * bw - .05; if (s === 6 && ny < -.6 && k % 3 !== 1) continue; ex.ac.push([p[0] + ex_ * c + nx * .19, p[1] + ey * c + ny * .19, z0 + f * fh + .5, Math.atan2(ey, ex_)]); }
+    if ((s === 5 || s === 6 || s === 1) && n > 1) for (let f = 0; f < fl; f++) for (let k = 0; k < n; k++) if (R() < (s === 1 ? .14 : .34)) { const c = (x0 - U) + (k + 1) * bw - .05; if (s === 6 && ny < -.6 && k % 3 !== 1) continue; ex.ac.push([p[0] + ex_ * c + nx * .19, p[1] + ey * c + ny * .19, z0 + f * fh + .5 + Z, Math.atan2(ey, ex_)]); }
     if (s === 0 || s === 2 || s === 5) for (const c of [.35, l - .35]) if (l > 9) { const X = p[0] + ex_ * c + nx * .06, Y = p[1] + ey * c + ny * .06; g.box(X, Y, .15, H - .15, .1, .1, Math.atan2(ey, ex_), { lay: L.blank, tint: s === 5 ? [.75, .75, .74] : [.32, .3, .29], wall: true }); } // 雨水管
     if (door) entrance(g, p, ex_, ey, nx, ny, (x0 - U) + (Math.floor(n / 2) + .5) * bw, s, bw, fh, trim, conc, i === bi);
     U += l;
   }));
   // 勒脚、腰线、檐口
   for (const [ri, r] of rings.entries()) {
-    g.band(r, .07, -.2, s === 4 ? .3 : .42, s === 1 ? { ...conc, tint: [.75, .75, .75] } : { lay: L.granite, tint: [.82, .8, .78], wall: true }, 0, false);
+    g.band(r, .07, B0, s === 4 ? .3 : .42, s === 1 ? { ...conc, tint: [.75, .75, .75] } : { lay: L.granite, tint: [.82, .8, .78], wall: true }, 0, false);
     if (s === 0 || s === 3) { if (fl > 1) g.band(r, .09, z0 + fh - .22, z0 + fh - .02, trim); if (fl > 2) g.band(r, .07, z0 + (fl - 1) * fh - .16, z0 + (fl - 1) * fh - .02, trim); }
     if (s === 2) for (let f = 1; f < fl; f++) g.band(r, .03, z0 + f * fh - .3, z0 + f * fh - .06, { ...conc, tint: [1.05, 1.02, .98] });
     if (s === 5) for (let f = 1; f < fl; f++) g.band(r, .025, z0 + f * fh - .12, z0 + f * fh, { ...conc, tint: [.8, .8, .8] });
@@ -66,10 +68,10 @@ export function building(g: Geo, b: Bld, ex: Extra) {
 }
 function entrance(g: Geo, p: number[], ex: number, ey: number, nx: number, ny: number, c: number, s: number, bw: number, fh: number, trim: Sty, conc: Sty, main: boolean) {
   const a = Math.atan2(ey, ex), at = (u: number, d: number) => [p[0] + ex * (c + u) + nx * d, p[1] + ey * (c + u) + ny * d], w = Math.min(main ? 3 : 1.9, bw * .95), h = Math.min(2.75, fh - .3), z = .45, e = .3;
-  const post = (u: number, W: number, z1: number, d = e, st = trim) => { const q = at(u, d / 2); g.box(q[0], q[1], -.1, z1, W, d, a, st); }; post(-w / 2 - .14, .28, z + h + .28); post(w / 2 + .14, .28, z + h + .28); { const q = at(0, e / 2); g.box(q[0], q[1], z + h, z + h + .3, w + .56, e + .04, a, trim, true); }
+  const post = (u: number, W: number, z1: number, d = e, st = trim) => { const q = at(u, d / 2); g.box(q[0], q[1], -1.4, z1, W, d, a, st); }; post(-w / 2 - .14, .28, z + h + .28); post(w / 2 + .14, .28, z + h + .28); { const q = at(0, e / 2); g.box(q[0], q[1], z + h, z + h + .3, w + .56, e + .04, a, trim, true); }
   const A = at(-w / 2, .1), B = at(w / 2, .1), lw = w / (main ? 4 : 2); g.quad([...A, z], [...B, z], [...B, z + h], [...A, z + h], { lay: L.blank, tint: s < 2 ? [.24, .11, .08] : [.2, .2, .21], F: [0, lw, main ? 4 : 2, z], G: [1, h, s < 2 ? 6 : 4, c], uv: [[0, z], [w, z], [w, z + h], [0, z + h]] });
-  for (let i = 0; i < 3; i++) { const d = .5 + (2 - i) * .32 + (main ? .7 : .3), q = at(0, d / 2); g.box(q[0], q[1], -.1, .15 * (i + 1), w + 1 + (2 - i) * .3, d, a, { lay: L.granite, tint: [.95, .93, .9], wall: true }); }
-  if (s > 1 && main) { const q = at(0, 1.2); g.box(q[0], q[1], z + h + .35, z + h + .6, w + 1.6, 2.4, a, s === 4 ? { lay: L.blank, tint: [.5, .52, .55], wall: true } : trim, true); for (const u of [-w / 2 - .5, w / 2 + .5]) { const k = at(u, 2.1); g.box(k[0], k[1], 0, z + h + .35, .28, .28, a, trim); } }
+  for (let i = 0; i < 3; i++) { const d = .5 + (2 - i) * .32 + (main ? .7 : .3), q = at(0, d / 2); g.box(q[0], q[1], -1.4, .15 * (i + 1), w + 1 + (2 - i) * .3, d, a, { lay: L.granite, tint: [.95, .93, .9], wall: true }); }
+  if (s > 1 && main) { const q = at(0, 1.2); g.box(q[0], q[1], z + h + .35, z + h + .6, w + 1.6, 2.4, a, s === 4 ? { lay: L.blank, tint: [.5, .52, .55], wall: true } : trim, true); for (const u of [-w / 2 - .5, w / 2 + .5]) { const k = at(u, 2.1); g.box(k[0], k[1], -1.4, z + h + .35, .28, .28, a, trim); } }
 }
 function hip(g: Geo, r: number[], a: number, H: number, s: number, _m: number, v: number, R: () => number) {
   const c = Math.cos(a), q = Math.sin(a), o = .62, x0 = r[0] - o, y0 = r[1] - o, x1 = r[2] + o, y1 = r[3] + o, P = (x: number, y: number, z: number): P3 => [x * c - y * q, x * q + y * c, z], w = x1 - x0, d = y1 - y0, sl = s === 6 || s === 5 ? .46 : .58, k = Math.min(w, d) / 2, z = H - .03, zr = z + k * sl, long = w >= d;
