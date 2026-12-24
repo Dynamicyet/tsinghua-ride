@@ -17,7 +17,7 @@ import { mount, $, progress, MiniMap, roadName } from './ui';
 import { Audio_ } from './audio';
 import { Checkin } from './landmarks';
 const Q = new URLSearchParams(location.hash.slice(1) || location.search), T0 = performance.now(), tick = () => new Promise(r => setTimeout(r));
-const TIER = { low: { name: '低', dpr: 1, sh: 1024, msaa: 0, ao: false, vol: false, half: true, tq: .5, g: 0, l: 3000, refl: 0 }, mid: { name: '中', dpr: 1, sh: 1536, msaa: 4, ao: true, vol: true, half: true, tq: .85, g: 9000, l: 9000, refl: .4 }, high: { name: '高', dpr: 1.5, sh: 2048, msaa: 4, ao: true, vol: true, half: false, tq: 1, g: 42000, l: 20000, refl: .5 } } as const; type TK = keyof typeof TIER;
+const TIER = { low: { name: '低', dpr: 1, sh: 1024, msaa: 0, ao: false, vol: false, half: true, tq: .5, g: 0, l: 3000, refl: 0 }, mid: { name: '中', dpr: 1, sh: 1536, msaa: 4, ao: true, vol: true, half: true, tq: .85, g: 26000, l: 9000, refl: .4 }, high: { name: '高', dpr: 1.5, sh: 2048, msaa: 4, ao: true, vol: true, half: false, tq: 1, g: 70000, l: 20000, refl: .5 } } as const; type TK = keyof typeof TIER;
 const store = { get(k: string) { try { return localStorage.getItem('thu-ride-' + k); } catch { return null; } }, set(k: string, v: string) { try { localStorage.setItem('thu-ride-' + k, v); } catch { /* 隐私模式 */ } } };
 async function boot() {
   mount(); const canvas = $('#c') as HTMLCanvasElement; let r: THREE.WebGLRenderer; try { r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch { progress(0, '这个浏览器没有开启 WebGL2，请用最新版 Chrome 打开，并在设置里打开“使用图形加速”。'); return; }
