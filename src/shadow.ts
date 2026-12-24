@@ -16,6 +16,9 @@ uniform float uFr, uSoft;
     // 半影随遮挡物距离变宽：先探两档距离(>2 m、>8 m)上有没有遮挡，再决定模糊半径（米）
     float sunPCF( sampler2DShadow m, vec4 c, float rs, float mpt, float ms, float bias ) {
       if ( c.z >= 1.0 || c.z <= 0.0 ) return 1.0; float size = ms * 2.0, zm = 1.0 / ( mpt * ms + 319.0 ), phi = fract( 52.9829189 * fract( dot( gl_FragCoord.xy + 5.588238 * uFr, vec2( 0.06711056, 0.00583715 ) ) ) ) * PI2, s = 0.0, r = 0.032 * rs;
+      #ifdef CHEAP_SH
+      r = clamp( 0.09 * rs / mpt, 1.1, 14.0 ) / size; for ( int j = 0; j < 4; j ++ ) s += texture( m, vec3( c.xy + vogelDiskSample( j, 4, phi ) * r, c.z + bias ) ); return s * 0.25;
+      #endif
       if ( uSoft > 0.5 && mpt < 0.12 ) { float a = 0.0, b = 0.0, R = min( 0.45 / mpt, 40.0 ) / size; for ( int j = 0; j < 5; j ++ ) { vec2 q = c.xy + vogelDiskSample( j, 5, phi + 1.3 ) * R; a += 1.0 - texture( m, vec3( q, c.z - 2.0 * zm ) ); b += 1.0 - texture( m, vec3( q, c.z - 8.0 * zm ) ); } r = rs * ( 0.022 + 0.055 * a * 0.2 + 0.13 * b * 0.2 ); }
       r = clamp( r / mpt, 1.1, 26.0 ) / size;
       const int K = 10; for ( int j = 0; j < K; j ++ ) s += texture( m, vec3( c.xy + vogelDiskSample( j, K, phi ) * r, c.z + bias ) );

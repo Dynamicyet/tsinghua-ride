@@ -6,6 +6,7 @@ import presets from '../assets/presets.json';
 const texUrls = import.meta.glob('../assets/tex/*.avif', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 const giUrls = import.meta.glob('../assets/gi/*.avif', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 import maskUrl from '../assets/mask.avif?url';
+import wearUrl from '../assets/tex/wear.avif?url';
 export const LAY = ['brick_red', 'brick_grey', 'brick_modern', 'stone', 'plaster', 'concrete', 'roof_grey', 'roof_red', 'roof_tube', 'asphalt', 'paver', 'granite', 'paver_red', 'grass', 'leaves_gold', 'leaves_mix', 'bark', 'snow', 'rubber', 'slab', 'soil', 'blank'];
 export const L = Object.fromEntries(LAY.map((n, i) => [n, i])) as Record<string, number>;
 // 每层贴图覆盖的真实米数（砖：一皮约 6.5 cm）
@@ -15,7 +16,7 @@ const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const U = {
   giA: { value: null as any }, giL: { value: null as any }, giD: { value: null as any }, giScale: { value: 1 }, giBox: { value: new THREE.Vector4() }, giGain: { value: 1 },
   uTime: { value: 0 }, uWind: { value: 0.5 }, uSnow: { value: 0 }, uLit: { value: 0.2 }, uSunDir: { value: v3(0, 1, 0) }, uNoise: { value: null as any }, uFade: { value: 1 }, uFr: FR, uSoft: SOFT,
-  tC: { value: null as any }, tN: { value: null as any }, uLS: { value: SIZE }, uMask: { value: null as any }, uSeason: { value: 0 },
+  uWear: { value: null as any }, tC: { value: null as any }, tN: { value: null as any }, uLS: { value: SIZE }, uMask: { value: null as any }, uSeason: { value: 0 },
   uLeafTint: { value: Array.from({ length: 8 }, () => v3(1, 1, 1)) }, uGrassTint: { value: v3(1, 1, 1) },
 };
 export const PARS = /* glsl */`
@@ -60,7 +61,7 @@ export function patch<T extends THREE.Material>(m: T, o: PatchOpts): T {
 // ---------------- 通用材质 ----------------
 const UBER_F = /* glsl */`
 precision highp sampler2DArray;
-uniform sampler2DArray tC, tN; uniform float uLS[22]; uniform sampler2D uMask; uniform vec3 uGrassTint;
+uniform sampler2DArray tC, tN; uniform float uLS[22]; uniform sampler2D uMask, uWear; uniform vec3 uGrassTint;
 varying vec2 vUM; varying vec3 vTint; flat varying vec4 vF, vG; flat varying float vLay; varying float vAO; flat varying float vGround;
 float h11( float n ) { return fract( sin( n * 12.9898 ) * 43758.5453 ); }
 float h21( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
@@ -78,6 +79,8 @@ float gGlass = 0.0, gSun = 1.0; vec3 gEm = vec3( 0.0 ); vec3 gN = vec3( 0.0, 0.0
 // 窗：宽 高 窗台高 洞深 | 竖分格 横分格 窗框灰度 窗台突出
 const vec4 WA[13] = vec4[13]( vec4( 1.45, 2.15, 0.95, 0.22 ), vec4( 1.25, 1.5, 0.95, 0.16 ), vec4( 2.5, 1.95, 0.95, 0.2 ), vec4( 1.5, 2.5, 0.75, 0.3 ), vec4( 9.0, 9.0, 0.0, 0.05 ), vec4( 1.7, 1.75, 0.9, 0.14 ), vec4( 1.65, 1.5, 0.95, 0.12 ), vec4( 9.0, 9.0, 0.0, 0.04 ), vec4( 9.0, 9.0, 0.0, 0.04 ), vec4( 1.35, 2.6, 0.8, 0.26 ), vec4( 2.3, 2.1, 1.0, 0.22 ), vec4( 9.0, 9.0, 0.0, 0.04 ), vec4( 9.0, 9.0, 0.0, 0.03 ) );
 const vec4 WB[13] = vec4[13]( vec4( 3.0, 4.0, 0.12, 1.0 ), vec4( 2.0, 2.0, 0.3, 1.0 ), vec4( 3.0, 2.0, 0.16, 0.6 ), vec4( 2.0, 3.0, 0.12, 0.0 ), vec4( 2.0, 2.0, 0.3, 0.0 ), vec4( 2.0, 1.0, 0.75, 0.5 ), vec4( 2.0, 1.0, 0.7, 0.4 ), vec4( 2.0, 2.0, 0.07, 0.0 ), vec4( 2.0, 2.0, 0.6, 0.0 ), vec4( 2.0, 4.0, 0.08, 0.0 ), vec4( 4.0, 3.0, 0.1, 1.0 ), vec4( 2.0, 2.0, 0.22, 0.0 ), vec4( 2.0, 2.0, 0.1, 0.0 ) );
+// 流痕：h=离上沿(墙根返潮则为离地)的米数，len=最长米数，k=0 檐下 1 窗台下 2 墙根
+float leak( float x, float h, float len, int k ) { float v = clamp( h / len, 0.0, 1.0 ); if ( h < 0.0 || v >= 1.0 ) return 0.0; vec2 u = k == 2 ? vec2( x / ( len * 4.0 ), mix( 0.998, 0.755, v ) ) : vec2( x / ( len * 2.0 ), ( float( k ) + mix( 0.01, 0.99, v ) ) * 0.375 ); float dx = fwidth( x ); return textureGrad( uWear, u, vec2( dx / ( len * 2.0 ), 0.0 ), vec2( 0.0, dx / ( len * 2.6 ) ) ).r; }
 void facade( inout vec3 alb ) {
   if ( vF.z < 0.5 ) return; vec2 p = vUM; float bx = ( p.x - vF.x ) / vF.y, fy = ( p.y - vF.w ) / vG.y; if ( bx < 0.0 || bx >= vF.z || fy < 0.0 || fy >= vG.x ) return;
   int s = int( vG.z + 0.5 ); vec2 cell = floor( vec2( bx, fy ) ), q = fract( vec2( bx, fy ) ) * vec2( vF.y, vG.y ); vec4 A = WA[ s ], B = WB[ s ];
@@ -86,7 +89,7 @@ void facade( inout vec3 alb ) {
   vec3 V = normalize( cameraPosition - vWP ), v = vec3( dot( V, gT ), V.y, max( dot( V, gNw ), 0.03 ) ), l = vec3( dot( uSunDir, gT ), uSunDir.y, dot( uSunDir, gNw ) );
   if ( s == 0 && abs( d.x ) < hf.x + 0.12 && d.y > hf.y && d.y < hf.y + 0.24 ) { alb *= 0.78 + 0.2 * step( 0.5, fract( p.x * 7.7 ) ); } // 砖过梁
   if ( B.w > 0.0 && abs( d.x ) < hf.x + 0.1 && d.y < - hf.y && d.y > - hf.y - 0.11 ) { alb = vec3( 0.52, 0.5, 0.47 ) * ( 0.9 + 0.2 * seed ); gN = normalize( vec3( 0.0, smoothstep( -0.09, 0.0, d.y + hf.y ) * 1.2, 1.0 ) ); gRough = 0.8; return; } // 窗台
-  if ( B.w > 0.0 && abs( d.x ) < hf.x + 0.12 && d.y <= - hf.y - 0.11 && d.y > - hf.y - 0.6 ) alb *= mix( 0.62, 1.0, smoothstep( 0.0, 0.16, - hf.y - 0.11 - d.y ) * 0.7 + 0.3 * smoothstep( 0.1, 0.5, - hf.y - 0.11 - d.y ) ); // 窗台下的影与水痕
+  { float h = - hf.y - 0.10 - d.y, ex = smoothstep( hf.x + 0.30, hf.x + 0.02, abs( d.x ) ), on = smoothstep( 0.25, 0.8, seed ); if ( h > 0.0 && ex > 0.0 ) { alb *= mix( 0.66, 1.0, max( smoothstep( 0.0, 0.14, h ), 1.0 - ex ) ); alb = mix( alb, alb * vec3( 0.50, 0.475, 0.43 ), leak( p.x + seed * 9.0, h, 0.9 + 0.7 * seed, 1 ) * ex * ( 0.25 + 0.65 * on ) ); } } // 窗台下的影与水痕
   if ( abs( d.x ) > hf.x || abs( d.y ) > hf.y ) return;
   float D = A.w; vec2 k = - v.xy / v.z * D, g = d + k; float z = D;
   bvec2 o = greaterThan( abs( g ), hf );
@@ -107,7 +110,7 @@ void facade( inout vec3 alb ) {
 }
 void surface( inout vec4 dc ) {
   vec3 c, n; float l = vLay; lay( l, vUM, c, n ); gNw = normalize( vGround > 0.5 ? vec3( 0.0, 1.0, 0.0 ) : cross( dFdx( vWP ), dFdy( vWP ) ) );
-  gN = vec3( ( n.xy * 2.0 - 1.0 ), 0.0 ); gN.z = sqrt( max( 0.05, 1.0 - dot( gN.xy, gN.xy ) ) ); gRough = n.z; c *= vTint; { float mx_ = max( c.r, max( c.g, c.b ) ); c *= mx_ > 0.52 ? ( 0.52 + 0.24 * ( 1.0 - exp( - ( mx_ - 0.52 ) / 0.24 ) ) ) / mx_ : 1.0; if ( l > 2.5 && l < 5.5 ) c *= vec3( 1.0, 0.965, 0.89 ); } // 白石白墙反照率不超过真实范围，避免过曝成一片
+  gN = vec3( ( n.xy * 2.0 - 1.0 ), 0.0 ); gN.z = sqrt( max( 0.05, 1.0 - dot( gN.xy, gN.xy ) ) ); gRough = n.z; c *= vTint; { float mx_ = max( c.r, max( c.g, c.b ) ); c *= mx_ > 0.40 ? ( 0.40 + 0.22 * ( 1.0 - exp( - ( mx_ - 0.40 ) / 0.26 ) ) ) / mx_ : 1.0; if ( l > 2.5 && l < 5.5 ) c *= vec3( 1.0, 0.965, 0.89 ); } // 白石白墙反照率不超过真实范围，避免过曝成一片
   float m1 = ns( ( vWP.xz + vWP.y * vec2( 0.6, 0.9 ) ) * 0.021 ), m2 = ns( ( vWP.xz - vWP.y * 0.8 ) * 0.0047 + 0.3 ); c *= 0.8 + 0.28 * m1 + 0.16 * m2;
   if ( vGround > 0.5 ) {
     vec2 wp = vec2( vWP.x, - vWP.z ); vec3 mk = texture( uMask, ( wp - giBox.xy ) / giBox.zw ).rgb;
@@ -127,7 +130,21 @@ void surface( inout vec4 dc ) {
     if ( vF.w > -0.5 ) { // 墙面旧痕：竖向雨痕、返碱泛白、墙根潮渍
       float hq = dot( vWP.xz, vec2( gT.x, gT.z ) ), st = ns( vec2( hq * 0.21, vWP.y * 0.012 + 0.3 ) ), s2 = ns( vec2( hq * 0.77 + 0.4, vWP.y * 0.03 ) ), bl = ns( vec2( hq * 0.045, vWP.y * 0.06 ) + 0.17 ), lu = dot( c, vec3( 0.3, 0.59, 0.11 ) );
       if ( l < 0.5 || l > 1.5 && l < 2.5 ) { c = mix( vec3( lu ), c, 0.80 ) * vec3( 1.10, 1.08, 1.02 ); c = mix( c, c * 0.7 + vec3( 0.13, 0.115, 0.10 ), 0.42 * smoothstep( 0.56, 0.85, bl ) ); }
-      float dirt = smoothstep( 0.35, 0.85, st * 0.6 + s2 * 0.5 ); c *= mix( vec3( 1.06 ), vec3( 0.70, 0.67, 0.62 ), dirt * ( l > 2.5 && l < 5.5 ? 0.62 : 0.42 ) ); c = mix( c, c * vec3( 0.58, 0.60, 0.52 ), 0.8 * ( 1.0 - smoothstep( 0.05, 0.75, vWP.y + 0.9 * ( s2 - 0.5 ) ) ) ); facade( c ); } }
+      vec2 wq = vec2( hq, vWP.y ); float gs = texture( uWear, wq * 0.21 + 0.13 ).g, g2 = texture( uWear, wq * 0.067 + 0.4 ).g, px = fwidth( hq ) + fwidth( vWP.y ); bool pl = l > 2.5 && l < 5.5;
+      // 大面积深浅不匀 + 斑渍
+      c *= 0.90 + 0.20 * st; c *= mix( 1.07, pl ? 0.80 : 0.86, smoothstep( 0.18, 0.75, gs * 0.55 + g2 * 0.55 ) );
+      // 檐下长流痕（立面知道墙顶高度；其余石作按 3.4 m 一段随机出现）
+      float top = vF.z > 0.5 ? vF.w + vG.x * vG.y + 0.1 - vUM.y : mod( - vWP.y, 3.4 ), wet = smoothstep( 0.42, 0.72, ns( vec2( hq * 0.031, 0.37 + floor( vF.z > 0.5 ? 0.0 : - vWP.y / 3.4 ) * 0.31 ) ) ) * ( vF.z > 0.5 ? 1.0 : 0.55 ); c = mix( c, c * vec3( 0.46, 0.44, 0.40 ), leak( hq, top, 3.2, 0 ) * ( 0.22 + 0.62 * wet ) * ( pl ? 0.9 : 0.75 ) );
+      // 墙根返潮：深色潮线、青苔、泛白
+      float dm = leak( hq, vWP.y, 0.9 + 0.7 * s2, 2 ); c = mix( c, c * vec3( 0.50, 0.50, 0.43 ), clamp( dm * 1.25, 0.0, 0.85 ) ); c = mix( c, c * 0.75 + vec3( 0.10, 0.095, 0.085 ), 0.30 * smoothstep( 0.5, 1.0, vWP.y ) * ( 1.0 - smoothstep( 1.0, 1.9, vWP.y + s2 ) ) * smoothstep( 0.4, 0.7, bl ) );
+      if ( pl && gNw.y < 0.5 ) { // 抹灰、石材：裂纹、修补块
+        float ck = texture( uWear, wq * 0.27 ).b * smoothstep( 0.06, 0.012, px ); c *= 1.0 - 0.42 * ck; vec2 pc = wq / vec2( 2.7, 1.9 ), pi_ = floor( pc ), pf = fract( pc ); float ph = h21( pi_ + 3.1 ); if ( l > 3.5 && l < 4.5 && ph > 0.86 ) { vec2 hs = vec2( 0.22, 0.20 ) + 0.16 * vec2( h21( pi_ + 1.7 ), h21( pi_ + 8.3 ) ), dq = abs( pf - 0.5 ) - hs + 0.05 * ( s2 - 0.5 ); float in_ = max( dq.x * 2.7, dq.y * 1.9 ); c *= 1.0 + ( ph > 0.93 ? 0.10 : -0.10 ) * ( 1.0 - smoothstep( -0.03, 0.0, in_ ) ) - 0.18 * ( 1.0 - smoothstep( 0.0, 0.02 + px, abs( in_ ) ) ); }
+        gRough = min( 1.0, gRough + 0.1 ); }
+      if ( gNw.y > 0.6 ) c *= mix( vec3( 1.0 ), vec3( 0.62, 0.62, 0.54 ), smoothstep( 0.3, 0.7, gs * 0.6 + s2 * 0.4 ) ); // 台面积灰发暗
+      // 墙面微微不平：低角度阳光扫过时明暗有起伏
+      { float e_ = 0.35; vec2 wu = wq * 0.19; float a0 = ns( wu ), a1 = ns( wu * 3.7 + 0.3 ); gN.xy += vec2( ns( wu + vec2( 0.02, 0.0 ) ) - a0, ns( wu + vec2( 0.0, 0.02 ) ) - a0 ) * ( pl ? 2.4 : 1.7 ) + ( vec2( ns( wu * 3.7 + vec2( 0.32, 0.3 ) ), ns( wu * 3.7 + vec2( 0.3, 0.32 ) ) ) - a1 ) * ( pl ? 1.3 : 0.7 ); }
+      facade( c ); } }
+  if ( vGround < 0.5 && l > 5.5 && l < 8.5 ) { vec2 rq = vUM; float rs = texture( uWear, rq * 0.11 ).g, r2 = texture( uWear, rq * 0.031 + 0.3 ).g; if ( l > 6.5 && l < 7.5 ) c = mix( vec3( dot( c, vec3( 0.3, 0.59, 0.11 ) ) ), c, 0.72 ) * vec3( 0.86, 0.84, 0.82 ); c *= mix( 1.10, 0.62, smoothstep( 0.2, 0.8, rs * 0.55 + r2 * 0.55 ) ); c = mix( c, c * vec3( 0.72, 0.80, 0.52 ), 0.7 * smoothstep( 0.55, 0.8, ns( rq * 0.06 ) * 0.6 + rs * 0.5 ) ); }
   if ( uSnow > 0.0 && gSnowK > 0.0 ) { float up = gNw.y, a = smoothstep( 0.35, 0.75, up + 0.25 * ( ns( vWP.xz * 0.09 ) - 0.5 ) + 0.15 * gN.y ) * uSnow; if ( vGround > 0.5 && l < 12.5 && l > 8.5 ) { float t = ns( vWP.xz * 0.05 + 0.1 ), f = ns( vWP.xz * 0.6 ); a *= l < 9.5 ? smoothstep( 0.42, 0.62, t * 0.7 + f * 0.35 ) * 0.8 : 0.35 + 0.65 * smoothstep( 0.25, 0.5, t * 0.6 + f * 0.4 ); }
     vec3 sc, sn; lay( 17.0, vWP.xz, sc, sn ); c = mix( c * mix( 1.0, 0.75, uSnow * step( 0.5, vGround ) ), sc * 1.02, a ); gN = mix( gN, vec3( sn.xy * 2.0 - 1.0, 1.0 ), a ); gRough = mix( gRough, 0.7, a ); }
   dc.rgb = c;
@@ -157,6 +174,7 @@ export async function loadTextures(aniso: number, half: boolean, prog: (f: numbe
   for (const [f, w] of [[4, .45], [8, .28], [16, .17], [32, .1], [64, .06]]) { const g = Array.from({ length: f * f }, rnd); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N * f, v = y / N * f, i = u | 0, j = v | 0, s = (t: number) => t * t * (3 - 2 * t), fu = s(u - i), fv = s(v - j), q = (p: number, r: number) => g[(r % f) * f + (p % f)]; a[y * N + x] += w * ((q(i, j) * (1 - fu) + q(i + 1, j) * fu) * (1 - fv) + (q(i, j + 1) * (1 - fu) + q(i + 1, j + 1) * fu) * fv); } }
   let lo = 9, hi = 0; for (const x of a) { lo = Math.min(lo, x); hi = Math.max(hi, x); } const d = new Uint8Array(N * N * 4); for (let i = 0; i < N * N; i++) d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = (a[i] - lo) / (hi - lo) * 255;
   const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true; U.uNoise.value = t;
+  { const w = await pixels(wearUrl), q = new THREE.DataTexture(w.data as any, w.width, w.height); q.wrapS = q.wrapT = THREE.RepeatWrapping; q.minFilter = THREE.LinearMipmapLinearFilter; q.magFilter = THREE.LinearFilter; q.generateMipmaps = true; q.anisotropy = 4; q.needsUpdate = true; U.uWear.value = q; }
   const im = await pixels(maskUrl), mt = new THREE.DataTexture(im.data as any, im.width, im.height); mt.magFilter = mt.minFilter = THREE.LinearFilter; mt.needsUpdate = true; U.uMask.value = mt;
   const [x0, y0, w, h] = world.mask; U.giBox.value.set(x0, y0, w, h);
 }
