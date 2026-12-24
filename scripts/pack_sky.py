@@ -25,8 +25,8 @@ for k,p in PRESETS.items():
     c=[(E2/math.pi+.5)*h-.5,(A2/(2*math.pi)%1)*w-.5];o=np.stack([map_coordinates(a[...,i],c,order=1,mode='grid-wrap') for i in range(3)],-1)
     if p.get('soft'):  # 低空：拉伸造成的竖条和灰脏云换成该方位的明亮底色，向地平线渐暖渐亮
         ed=np.degrees(E)[...,None];r=(e>math.radians(p['soft']))&(e<math.radians(p['soft']+14));Lq=np.array([.2126,.7152,.0722],np.float32);q=np.percentile(o[r]@Lq,65,axis=0);q=gaussian_filter(np.maximum(q,q.mean()*.8),220,mode='wrap')[None,:,None]
-        cs=np.clip(np.cos(AZ-math.radians(p['az']))*.5+.5,0,1)[...,None];hz=np.clip(1-ed/p['soft'],0,1);cc=np.array([.80,.98,1.28],np.float32)*(1-hz)+(np.array([1.02,.99,.95],np.float32)*(1-cs**3)+np.array([1.25,.98,.64],np.float32)*cs**3)*hz
-        bl=np.clip((p['soft']-ed)/(p['soft']*.35),0,1);bl=bl*bl*(3-2*bl);o=o*(1-bl)+q*cc*(1+.45*hz**1.5+.5*hz*cs**4)*bl
+        cs=np.clip(np.cos(AZ-math.radians(p['az']))*.5+.5,0,1)[...,None];hz=np.clip(1-ed/p['soft'],0,1);cc=np.array([.80,.98,1.28],np.float32)*(1-hz)+(np.array([1.02,.99,.95],np.float32)*(1-cs**3)+np.array([1.30,.88,.44],np.float32)*cs**3)*hz
+        bl=np.clip((p['soft']-ed)/(p['soft']*.35),0,1);bl=bl*bl*(3-2*bl);o=o*(1-bl)+q*cc*((1-.30*cs**3)*(1+.30*hz**1.5))*bl
     if p.get('vivid'):  # 蓝天略加饱和、云略提亮
         l0=(o@np.array([.2126,.7152,.0722],np.float32))[...,None];bl=np.clip((o[...,2:]-o[...,:1])/np.maximum(o[...,2:],1e-4)*1.6,0,1);o=np.maximum(l0+(o-l0)*(1+p['vivid']*bl),0)*(1+.35*(1-bl)*np.clip((np.degrees(E)[...,None]-6)/8,0,1))
     if p.get('crisp'):  # 云的边缘与层次锐化（立方根域）

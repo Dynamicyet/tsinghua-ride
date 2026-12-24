@@ -38,7 +38,7 @@ export class Post {
         #ifdef VOL
         // 光束：远处薄雾 + 近处只在迎光方向显形的浮尘。阴影贴图逐步采样，树冠缝隙和楼角会切出一束束光
         vec3 w1 = ( iV * vec4( p, 1.0 ) ).xyz, w0 = iV[ 3 ].xyz; float len = min( length( w1 - w0 ), 300.0 ); vec3 dr = normalize( w1 - w0 ); float cz = - normalize( p ).z, cs = dot( dr, uSD ), G = shaft.y, hg = 0.0796 * ( 1.0 - G * G ) / pow( 1.0 + G * G - 2.0 * G * cs, 1.5 ), h0 = 0.042 + 0.0459 / pow( 1.4225 - 1.3 * cs, 1.5 ), pv = 0.0, tau = 0.0;
-        const int K = 20; for ( int i = 0; i < K; i ++ ) { float t = ( float( i ) + nz ) / float( K ); t = len * mix( t * t, t, 0.35 ); float ds = t - pv; pv = t; vec3 q = w0 + dr * t; float hh = exp( - max( q.y, 0.0 ) * fog.y ), sg = fog.x * smoothstep( air.x, air.y, t ) * hh * ds; tau += sg; float ns = shaft.x * exp( - max( q.y, 0.0 ) * 0.045 ) * smoothstep( 2.0, 14.0, t ) * exp( - t * 0.011 ) * ds; float s = sh( q, t * cz ); vo += s * ( sg * exp( - tau ) * min( h0, 0.20 ) + ns * min( hg, 0.8 ) ); }
+        const int K = 20; for ( int i = 0; i < K; i ++ ) { float t = ( float( i ) + nz ) / float( K ); t = len * mix( t * t, t, 0.35 ); float ds = t - pv; pv = t; vec3 q = w0 + dr * t; float hh = exp( - max( q.y, 0.0 ) * fog.y ), sg = fog.x * smoothstep( air.x, air.y, t ) * hh * ds; tau += sg; float ns = shaft.x * exp( - max( q.y, 0.0 ) * 0.045 ) * smoothstep( 2.0, 14.0, t ) * exp( - t * 0.011 ) * ds; float s = sh( q, t * cz ); vo += s * ( sg * exp( - tau ) * min( h0, 0.14 ) + ns * min( hg, 0.8 ) ); }
         #endif
         o = vec4( a, vo, clamp( lz( d ) / 300.0, 0.0, 1.0 ), 1.0 ); }`);
     M('blur', `uniform sampler2D tA; uniform vec2 dirB; in vec2 uv0; void main() { vec3 c = texture( tA, uv0 ).rgb; vec2 s = c.rg; float w = 1.0, z = c.b * 300.0; for ( int i = 1; i < 5; i ++ ) for ( int k = -1; k < 2; k += 2 ) { vec3 t = texture( tA, uv0 + dirB * float( i * k ) ).rgb; float g = exp( - float( i * i ) * 0.1 - abs( t.b * 300.0 - z ) / ( 0.02 * z + 0.05 ) ); s += t.rg * g; w += g; } o = vec4( s / w, c.b, 1.0 ); }`);
@@ -65,11 +65,11 @@ export class Post {
         if ( ! sk ) { float a = av.r, l = dot( c, LW ); vec3 al = clamp( c / ( l * 2.2 + 0.02 ), 0.1, 0.75 ); c *= max( vec3( a ), ( ( ( 2.0404 * al - 0.3324 ) * a - 4.7951 * al + 0.6417 ) * a + 2.7552 * al + 0.6903 ) * a ); // 多次反弹的遮蔽：暗角带物体自身颜色
           vec3 fc = skyL( normalize( vec3( r.x, 0.12, r.z ) ) ); c = mix( fc * fog.w, c, vec3( T, pow( T, 1.1 ), pow( T, 1.28 ) ) ); }
         #ifdef VOL
-        float bd = min( hd, 300.0 - 0.5 * ( air.x + air.y ) ); vec3 inS = uSE * ( av.g + max( exp( - bd * fog.x ) - T, 0.0 ) * 0.8 * min( ph, 0.20 ) );
+        float bd = min( hd, 300.0 - 0.5 * ( air.x + air.y ) ); vec3 inS = uSE * ( av.g + max( exp( - bd * fog.x ) - T, 0.0 ) * 0.8 * min( ph, 0.14 ) );
         #else
-        vec3 inS = uSE * ( 1.0 - T ) * 0.72 * min( ph, 0.20 );
+        vec3 inS = uSE * ( 1.0 - T ) * 0.72 * min( ph, 0.14 );
         #endif
-        c += inS * fog.z * ( sk ? 0.35 : 1.0 );
+        c += inS * fog.z * ( sk ? vec3( 0.22, 0.17, 0.10 ) : vec3( 1.0, 0.94, 0.82 ) );
         float L0 = texelFetch( tE, ivec2( 0 ), 0 ).r, ex = expo * clamp( pow( 0.42 / max( L0, 0.01 ), 0.5 ), 0.45, 2.6 ); c *= sk ? vec3( air.w ) : wb; c *= ex;
         vec3 bm = texture( tB, uv0 ).rgb * 0.17 * ex; { float bl = dot( bm, LW ); c += bm * smoothstep( 0.35, 1.6, bl ) * vec3( 1.06, 1.0, 0.86 ) * glow; } // 光晕只取高光
         c = film( c, look.x ); // 之后为显示域
