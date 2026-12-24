@@ -141,6 +141,7 @@ def level(g,m):
     q=dst(g)<=m
     if q.any():HG[q]=HG[q].mean()
 for q in polys(U([track,pitch]).buffer(3)):level(q,8)
+level(Point(14.4,118.7).buffer(4),15)
 for k_ in polys(U([g.buffer(9) for b,g in zip(B,BP) if b.get('custom')])):level(k_,9)
 print('地形 相对高度',HG.min().round(2),'~',HG.max().round(2),'m')
 def Hf(x,y):

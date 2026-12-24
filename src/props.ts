@@ -69,9 +69,9 @@ export function bin() { const p = new Parts(); for (const [x, c] of [[-.24, [.03
 /** 按距离实例化：items=[x北东坐标,y,z,yaw,scale]，levels 由近到远 */
 export class Scatter {
   grid = new Map<number, number[]>(); mesh: THREE.InstancedMesh[] = []; cell = 24; M = new THREE.Matrix4(); q = new THREE.Quaternion(); up = V(0, 1, 0);
-  constructor(public it: number[][], public lv: { g: THREE.BufferGeometry; far: number; cap: number; shadow?: boolean }[], grp: THREE.Object3D, mat: THREE.Material = propMat) {
+  constructor(public it: number[][], public lv: { g: THREE.BufferGeometry; far: number; cap: number; shadow?: boolean; sc?: number }[], grp: THREE.Object3D, mat: THREE.Material = propMat) {
     it.forEach((p, i) => { const k = this.key(p[0], p[1]); let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(i); });
-    for (const l of lv) { const m = new THREE.InstancedMesh(l.g, mat, l.cap); m.count = 0; m.frustumCulled = false; m.castShadow = l.shadow !== false; m.receiveShadow = true; castIn(m, c => c < 2); grp.add(m); this.mesh.push(m); }
+    for (const l of lv) { const m = new THREE.InstancedMesh(l.g, mat, l.cap); m.count = 0; m.frustumCulled = false; m.castShadow = l.shadow !== false; m.receiveShadow = true; castIn(m, c => c < (l.sc ?? 2)); grp.add(m); this.mesh.push(m); }
   }
   key(x: number, y: number) { return Math.floor(x / this.cell) * 4096 + Math.floor(y / this.cell); }
   update(x: number, y: number, k = 1) {

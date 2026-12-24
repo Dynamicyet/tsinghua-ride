@@ -8,7 +8,8 @@
 - [x] 阶段 2：样板区（二校门、大草坪、大礼堂、清华学堂、科学馆、同方部、日晷）
 - [x] 阶段 3：全校园道路、677 栋建筑、1.5 万棵树、停放自行车和路灯；重点建筑另有工字厅院落群、古月堂、水木清华亭、天文台、图书馆老馆、主楼、新清华学堂、综合体育馆、艺术博物馆
 - [x] 阶段 4：22 个地标简介和打卡、声音、手机摇杆、三档画质、三个时段
-- [ ] 还可以做：逸夫馆/李文正馆、西体育馆、紫荆公寓专门建模（现在是通用立面）；老馆爬山虎；真实显卡上的帧率调优
+- [x] 阶段 5（2026-12-24 画质大改）：时间性抗锯齿、AgX 胶片曲线、近实远虚阴影、光束；叶团生长的树；真实凸出的立面构件；墙面旧化；真实高程地形；路缘高差、湿痕、裂缝、砖缝视差；绿篱、爬山虎、落叶、浮尘、飞鸟；9 个观景机位；西体育馆、工字厅大门、清华学堂门面按照片重做
+- [ ] 还可以做：逸夫馆/李文正馆、紫荆公寓专门建模；法国梧桐树种；真实显卡上的帧率调优
 
 ## 约定
 - 远端仓库 Dynamicyet/tsinghua-ride（公开），直接推 main，不开 PR。官网照片只放 data/cache，不提交。
@@ -17,12 +18,13 @@
 - 估算的东西都记在 `data/estimated.json`。
 
 ## 画面怎么调
-- 每个时段一行参数：`src/main.ts` 的 `setExpo`。雾从 45 m 以外才开始；光晕只取高光；色调曲线 ACES。
-- 目标（参考图量出来的）：亮度 1%/5%/50%/95% 分位约 15/24/122/225，暗部暖褐，高光奶油色。
-- 改太阳或天空：`scripts/presets.py` → `pack_sky.py` → `bake_gi.py`。
+- 每个时段一行参数：`src/main.ts` 的 `LOOK`。雾从 45 m 以外才开始；`shaft` 是逆光浮尘光束，太大会发蒙。
+- 改太阳或天空：`scripts/presets.py` → `pack_sky.py` → `bake_gi.py`（缺 giScale 会直接报错，这是故意的）。
+- 树：`src/trees.ts` 的 `SP` 表；路树高度：`build_world.py` 的 `RH`。立面构件：`src/facade.ts`。旧化强度：`uber(..., wear)`，重点建筑在 `heroes.ts` 里单独给。
+- 地形：`data/terrain_dem.npy` → `build_world.py` 的 HG → `src/terrain.ts`（CPU 与着色器同一种插值；任何新东西都要加 `H(x,y)`）。
 
 ## 自检怎么跑
-`npm run check`、`node tests/ride.mjs`、`node tests/ui.mjs 目录 deskA|deskB|deskC|phone`、`node tests/shot.mjs …`。云端没有显卡，中画质一张图要 5–20 秒，不能用来判断真实帧率。
+`npm run check`、`node tests/ride.mjs`、`node tests/ui.mjs 目录 deskA|deskB|deskC|phone`、`node tests/motion.mjs 目录`、`node tests/shot.mjs …`（环境变量 ACC=累积帧数）、`node tests/views.mjs`（自动找机位）。云端没有显卡，中画质一张图要 5–20 秒，不能用来判断真实帧率。
 
 ## 网络
 - overpass-api.de、download.geofabrik.de 连接被重置；实际用 maps.mail.ru 的 Overpass 镜像（数据时间 2026-12-22）。

@@ -1,0 +1,9 @@
+// 真实运行路径自检：骑行中连续渲染若干帧后截图（检查拖影、闪烁、接缝），再试观景机位。用法：node tests/motion.mjs 输出目录 [画质]
+import { createRequire } from 'node:module'; import { execSync } from 'node:child_process'; import path from 'node:path'; import fs from 'node:fs';
+const require = createRequire(import.meta.url); let pw; try { pw = require('playwright'); } catch { pw = require(path.join(execSync('npm root -g').toString().trim(), 'playwright')); }
+const [out, q = 'mid'] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true }); const b = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), p = await b.newPage({ viewport: { width: 960, height: 540 } }), errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('console', m => m.type() === 'error' && errs.push(m.text().slice(0, 300)));
+await p.goto('file://' + path.resolve(process.env.DIST || 'dist/index.html') + `#pause=1&q=${q}&t=dusk`); await p.waitForFunction('window.__ready', null, { timeout: 100000 }); await p.addStyleTag({ content: '#ld{display:none!important}' });
+const run = (n, keys) => p.evaluate(([n, keys]) => { const g = window.__g; g.inp.k.clear(); keys.forEach(k => g.inp.k.add(k)); for (let i = 0; i < n; i++) g.frame(1 / 30); return [g.rider.x, g.rider.y, g.rider.v, g.rider.h].map(v => +v.toFixed(2)); }, [n, keys]);
+await p.evaluate(() => { const g = window.__g; g.rider.place(-9.3, -9.8, .1); g.rider.v = 5; }); console.log('直行', await run(14, ['KeyW'])); await p.screenshot({ path: out + '/m_直行.png', timeout: 90000 });
+console.log('转弯', await run(8, ['KeyW', 'KeyA'])); await p.screenshot({ path: out + '/m_转弯.png', timeout: 90000 });
+await p.keyboard.press('3'); await run(8, []); await p.screenshot({ path: out + '/m_观景3.png', timeout: 90000 }); await p.keyboard.press('Escape'); await run(2, []); console.log('观景返回', await p.evaluate(() => [document.body.className, !!window.__g.shot.p])); console.log('报错', errs); await b.close();
