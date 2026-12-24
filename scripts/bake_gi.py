@@ -5,7 +5,7 @@ from scipy.ndimage import uniform_filter
 so='data/cache/gi.so'
 if not os.path.exists(so) or os.path.getmtime(so)<os.path.getmtime('scripts/gi.c'):subprocess.check_call(['gcc','-O3','-march=native','-ffast-math','-shared','-fPIC','-o',so,'scripts/gi.c','-lm','-lpthread'])
 lib=ctypes.CDLL(os.path.abspath(so));Z=np.load('data/cache/hf.npz');hf=Z['hf'];H,W=hf.shape;ox,oy=Z['origin'];tr=Z['trees'];PR=json.load(open('assets/presets.json'))
-DIM={0:(12,2.8,3.4),1:(10.5,2.6,4.6),2:(18,3.5,3.0),3:(9,.4,1.7),4:(14,.8,4.2),5:(10,1.5,4.6),6:(6,1.6,2.6)}
+DIM={0:(13.5,2.7,4.0),1:(11.5,2.9,5.4),2:(20,4.2,3.6),3:(8.5,.3,1.6),4:(15,.7,4.6),5:(10.5,1.5,4.9),6:(6.8,1.7,3.2)}
 LEAF={'autumn':(.50,.36,.10),'green':(.20,.26,.07),'snow':(.3,.29,.28)}
 def canopy(season):
     cb=np.full((H,W),99,np.float32);ct=np.zeros((H,W),np.float32);cd=np.zeros((H,W),np.float32)
